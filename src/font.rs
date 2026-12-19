@@ -164,14 +164,27 @@ impl Font {
         )
     }
 
-    /// Convert text to SVG path data.
-    pub(crate) fn text_path(&self, text: &str, opts: &TextLayout, rng: &mut Rng) -> String {
+    /// SVG path data for one glyph, in font units with y pointing up
+    /// (the transform from [`Font::layout`] maps it into place).
+    pub(crate) fn glyph_outline(&self, id: u16) -> Option<String> {
+        let face = self.face();
+        let mut b = PathWriter {
+            d: String::new(),
+            xf: Affine::identity(),
+        };
+        face.outline_glyph(GlyphId(id), &mut b)?;
+        Some(b.d)
+    }
+
+    /// Lay out text: which glyphs go where. Each glyph gets its own small
+    /// random rotation and offset so the text looks handwritten.
+    pub(crate) fn layout(&self, text: &str, opts: &TextLayout, rng: &mut Rng) -> Vec<PlacedGlyph> {
         let face = self.face();
         let upem = face.units_per_em() as f64;
         let scale = opts.size / upem;
         let lines: Vec<&str> = text.lines().collect();
         if lines.is_empty() {
-            return String::new();
+            return Vec::new();
         }
         let lh = self.line_height(opts.size);
         let cap = self.cap_height(opts.size);
@@ -183,10 +196,7 @@ impl Font {
             VAlign::Bottom => -block_h,
         };
 
-        let mut b = PathWriter {
-            d: String::new(),
-            xf: Affine::identity(),
-        };
+        let mut out = Vec::new();
         let outer = Affine::rotate(opts.angle).then(&Affine::translate(opts.pos));
         for (li, line) in lines.iter().enumerate() {
             let (glyphs, adv) = self.shape(&face, line);
@@ -213,11 +223,13 @@ impl Font {
                         rng.signed() * 0.03 * w * opts.size,
                         rng.signed() * 0.035 * w * opts.size,
                     )));
-                b.xf = glyph_xf.then(&outer);
-                face.outline_glyph(gid, &mut b);
+                out.push(PlacedGlyph {
+                    id: gid.0,
+                    xf: glyph_xf.then(&outer),
+                });
             }
         }
-        b.d
+        out
     }
 }
 
@@ -234,9 +246,16 @@ pub(crate) struct TextLayout {
     pub wobble: f64,
 }
 
+/// A glyph and the transform placing it (font units -> output px).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PlacedGlyph {
+    pub id: u16,
+    pub xf: Affine,
+}
+
 /// 2-D affine transform `[a c e; b d f]`.
 #[derive(Debug, Clone, Copy)]
-struct Affine {
+pub(crate) struct Affine {
     a: f64,
     b: f64,
     c: f64,
@@ -297,6 +316,28 @@ impl Affine {
             f: o.b * self.e + o.d * self.f + o.f,
         }
     }
+    /// As an SVG `transform` attribute value.
+    pub(crate) fn to_svg(self) -> String {
+        let k = |v: f64| {
+            let s = format!("{v:.6}");
+            let s = s.trim_end_matches('0').trim_end_matches('.');
+            if s == "-0" || s.is_empty() {
+                "0".to_string()
+            } else {
+                s.to_string()
+            }
+        };
+        format!(
+            "matrix({} {} {} {} {} {})",
+            k(self.a),
+            k(self.b),
+            k(self.c),
+            k(self.d),
+            num(self.e),
+            num(self.f)
+        )
+    }
+
     fn apply(&self, x: f32, y: f32) -> (f64, f64) {
         let (x, y) = (x as f64, y as f64);
         (
@@ -384,8 +425,10 @@ mod tests {
             angle: 0.0,
             wobble: 1.0,
         };
-        let d = f.text_path("Hi", &layout, &mut r);
-        assert!(d.starts_with('M'));
+        let g = f.layout("Hi", &layout, &mut r);
+        assert_eq!(g.len(), 2);
+        assert!(f.glyph_outline(g[0].id).unwrap().starts_with('M'));
+        assert!(g[0].xf.to_svg().starts_with("matrix("));
     }
 
     #[test]

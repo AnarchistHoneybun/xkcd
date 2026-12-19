@@ -1,5 +1,6 @@
 //! The drawing surface charts render onto: hand-drawn primitives in, SVG out.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::color::Color;
@@ -88,6 +89,8 @@ pub(crate) struct Canvas<'t> {
     body: String,
     title: Option<String>,
     clip_id: u32,
+    /// Glyph outlines used so far (`None` = glyph has no outline, e.g. space).
+    glyphs: BTreeMap<u16, Option<String>>,
 }
 
 impl<'t> Canvas<'t> {
@@ -100,6 +103,7 @@ impl<'t> Canvas<'t> {
             body: String::new(),
             title: None,
             clip_id: 0,
+            glyphs: BTreeMap::new(),
         }
     }
 
@@ -278,16 +282,37 @@ impl<'t> Canvas<'t> {
             angle: style.angle,
             wobble: self.theme.text_wobble,
         };
-        let d = self.theme.font.text_path(s, &layout, &mut self.rng);
-        if d.is_empty() {
+        let glyphs = self.theme.font.layout(s, &layout, &mut self.rng);
+        if glyphs.is_empty() {
             return;
         }
+        // Each glyph outline is defined once in <defs> and placed with <use>.
         let _ = write!(
             self.body,
-            r#"<path d="{d}" {} stroke="none"><title>{}</title></path>"#,
+            r#"<g {} stroke="none"><title>{}</title>"#,
             style.color.svg_attr("fill"),
             escape(s),
         );
+        for g in glyphs {
+            let defined = match self.glyphs.get(&g.id) {
+                Some(d) => d.is_some(),
+                None => {
+                    let outline = self.theme.font.glyph_outline(g.id);
+                    let ok = outline.is_some();
+                    self.glyphs.insert(g.id, outline);
+                    ok
+                }
+            };
+            if defined {
+                let _ = write!(
+                    self.body,
+                    r##"<use xlink:href="#g{}" transform="{}"/>"##,
+                    g.id,
+                    g.xf.to_svg()
+                );
+            }
+        }
+        self.body.push_str("</g>");
     }
 
     pub fn measure(&self, s: &str, size: f64) -> f64 {
@@ -311,10 +336,19 @@ impl<'t> Canvas<'t> {
         let mut out = String::with_capacity(self.body.len() + 512);
         let _ = write!(
             out,
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}">"#
         );
         if let Some(t) = &self.title {
             let _ = write!(out, "<title>{}</title>", escape(t));
+        }
+        if self.glyphs.values().any(Option::is_some) {
+            out.push_str("<defs>");
+            for (id, d) in &self.glyphs {
+                if let Some(d) = d {
+                    let _ = write!(out, r#"<path id="g{id}" d="{d}"/>"#);
+                }
+            }
+            out.push_str("</defs>");
         }
         if !self.theme.background.is_transparent() {
             let _ = write!(
