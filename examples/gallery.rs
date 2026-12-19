@@ -40,5 +40,33 @@ fn main() -> Result<(), xkcd::Error> {
         .series("s", [3.0, 1.0, 2.0])
         .with_theme(Theme::crisp())
         .save("out/gallery_crisp.png")?;
+    // Scatter: lines off. A tiny deterministic LCG for fake data.
+    let mut seed = 7u64;
+    let mut rnd = move || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (seed >> 33) as f64 / (1u64 << 31) as f64
+    };
+    let cats: Vec<(f64, f64)> = (0..40)
+        .map(|_| {
+            let x = rnd() * 10.0;
+            (x, x * 0.8 + rnd() * 3.0)
+        })
+        .collect();
+    let dogs: Vec<(f64, f64)> = (0..40)
+        .map(|_| {
+            let x = rnd() * 10.0;
+            (x, 9.0 - x * 0.5 + rnd() * 3.0)
+        })
+        .collect();
+    LineChart::new()
+        .title("Pets: chaos vs. nap length")
+        .series_xy("Cats", cats)
+        .series_xy("Dogs", dogs)
+        .lines(false)
+        .x_label("Hours of nap")
+        .y_label("Chaos caused")
+        .save("out/gallery_scatter.png")?;
     Ok(())
 }

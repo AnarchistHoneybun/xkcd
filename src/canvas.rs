@@ -194,21 +194,28 @@ impl<'t> Canvas<'t> {
         self.emit_stroke(&d, s);
     }
 
+    /// Solid fill in exactly `color` (no theme opacity). The fill wobbles
+    /// separately from any outline, as if colored in by hand afterwards.
+    pub fn paint(&mut self, pts: &[Point], color: Color) {
+        if color.is_transparent() {
+            return;
+        }
+        let p = self.sketch(pts, true, 1.25);
+        let _ = write!(
+            self.body,
+            r#"<path d="{}" {} stroke="none"/>"#,
+            polyline_d(&p, true),
+            color.svg_attr("fill"),
+        );
+    }
+
     /// Fill a closed polygon with the given style and color.
     pub fn fill(&mut self, pts: &[Point], style: FillStyle, color: Color) {
         match style {
             FillStyle::None => {}
             FillStyle::Solid => {
-                // A separately-wobbled, slightly loose fill, as if colored
-                // in by hand after the outline was inked.
-                let p = self.sketch(pts, true, 1.25);
                 let c = color.with_alpha(color.a * self.theme.fill_opacity);
-                let _ = write!(
-                    self.body,
-                    r#"<path d="{}" {} stroke="none"/>"#,
-                    polyline_d(&p, true),
-                    c.svg_attr("fill"),
-                );
+                self.paint(pts, c);
             }
             FillStyle::Hatch { angle, spacing } => self.hatch(pts, angle, spacing, color),
             FillStyle::CrossHatch { angle, spacing } => {

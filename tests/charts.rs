@@ -172,7 +172,11 @@ fn save_rejects_unknown_extension() {
 #[test]
 fn comic_options() {
     use xkcd::YLabelPosition;
-    for pos in [YLabelPosition::Rotated, YLabelPosition::Side, YLabelPosition::Top] {
+    for pos in [
+        YLabelPosition::Rotated,
+        YLabelPosition::Side,
+        YLabelPosition::Top,
+    ] {
         let svg = LineChart::new()
             .with_theme(Theme::classic())
             .series("s", [1.0, 2.0, 3.0])
@@ -191,7 +195,20 @@ fn comic_options() {
 #[test]
 fn uppercase_theme_changes_text() {
     let lower = BarChart::new().title("hello").to_svg();
-    let upper = BarChart::new().title("hello").with_theme(Theme::classic()).to_svg();
+    let upper = BarChart::new()
+        .title("hello")
+        .with_theme(Theme::classic())
+        .to_svg();
     assert!(lower.contains("<title>hello</title>"));
     assert!(upper.contains("<title>HELLO</title>"));
+}
+
+#[test]
+fn scatter() {
+    let svg = LineChart::new()
+        .series_xy("a", [(1.0, 2.0), (3.0, 1.0)])
+        .series_xy("b", [(2.0, 2.0)])
+        .lines(false)
+        .to_svg();
+    assert_valid(&svg);
 }

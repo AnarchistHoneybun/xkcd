@@ -26,6 +26,7 @@ pub enum LegendPosition {
 pub(crate) enum Swatch {
     Fill(FillStyle),
     Line,
+    Dot,
 }
 
 #[derive(Debug, Clone)]
@@ -122,11 +123,7 @@ pub(crate) fn draw(
     let box_r = Rect::new(x, y, layout.w, layout.h);
     let pts = Canvas::rounded_rect_pts(box_r, 5.0);
     let bw = (canvas.theme.stroke_width * 0.8).max(1.0);
-    canvas.fill(
-        &pts,
-        FillStyle::Solid,
-        bg.with_alpha(0.92 / canvas.theme.fill_opacity.max(0.01)),
-    );
+    canvas.paint(&pts, bg.with_alpha(bg.a * 0.92));
     canvas.outline(&pts, &Stroke::new(ink, bw));
 
     let cap = canvas.theme.font.cap_height(size);
@@ -155,6 +152,12 @@ pub(crate) fn draw(
                     item.color,
                     &Stroke::new(ink, bw * 0.8).wobble(0.3),
                 );
+            }
+            Swatch::Dot => {
+                let c = Canvas::circle_pts(pt(sx + layout.sw / 2.0, cy), size * 0.3);
+                canvas.paint(&c, item.color);
+                let st = Stroke::new(item.color, canvas.theme.stroke_width * 0.8).wobble(0.15);
+                canvas.outline(&c, &st);
             }
             Swatch::Line => {
                 let s = Stroke::new(item.color, canvas.theme.stroke_width).wobble(0.5);

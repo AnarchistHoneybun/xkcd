@@ -321,7 +321,6 @@ impl Chart for PieChart {
         }
 
         if let (Some(pos), Some(layout)) = (legend_pos, &legend_layout) {
-            let plot = Rect::new(c.x - r, c.y - r, 2.0 * r, 2.0 * r);
             let (x, y) = match pos {
                 LegendPosition::Right => (area.right() + 20.0, c.y - layout.h / 2.0),
                 _ => legend::place(
@@ -330,7 +329,6 @@ impl Chart for PieChart {
                     layout,
                 ),
             };
-            let _ = plot;
             legend::draw(&mut canvas, &legend_items, layout, x, y);
         }
 

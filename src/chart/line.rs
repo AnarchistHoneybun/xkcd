@@ -61,6 +61,7 @@ pub struct LineChart {
     labels: Vec<String>,
     series: Vec<Series>,
     smooth: bool,
+    lines: bool,
     marker: Marker,
     zero: bool,
     annotations: Vec<Annotation>,
@@ -84,6 +85,7 @@ impl LineChart {
             labels: Vec::new(),
             series: Vec::new(),
             smooth: true,
+            lines: true,
             marker: Marker::None,
             zero: false,
             annotations: Vec::new(),
@@ -145,6 +147,13 @@ impl LineChart {
     /// straight segments.
     pub fn smooth(mut self, on: bool) -> Self {
         self.smooth = on;
+        self
+    }
+
+    /// Draw connecting lines (default). Turn off for a scatter plot; points
+    /// then get [`Marker::Dot`] unless another marker is set.
+    pub fn lines(mut self, on: bool) -> Self {
+        self.lines = on;
         self
     }
 
@@ -223,7 +232,11 @@ impl Chart for LineChart {
             .map(|(i, s)| LegendItem {
                 label: s.label.clone(),
                 color: self.color_of(i),
-                swatch: Swatch::Line,
+                swatch: if self.lines {
+                    Swatch::Line
+                } else {
+                    Swatch::Dot
+                },
             })
             .collect();
         let legend_pos = self.legend.or(if items.len() > 1 {
@@ -269,9 +282,14 @@ impl Chart for LineChart {
             if s.dashed {
                 st = st.dash(sw * 4.0, sw * 3.0);
             }
-            if path.len() >= 2 {
+            if self.lines && path.len() >= 2 {
                 canvas.polyline(&path, &st);
             }
+            let path = if self.lines { path } else { Vec::new() };
+            obstacles.extend(
+                pts.iter()
+                    .map(|p| Rect::new(p.x, p.y, 0.0, 0.0).inflate(sw * 2.5)),
+            );
             obstacles.extend(path.windows(2).map(|w| {
                 Rect::new(
                     w[0].x.min(w[1].x),
@@ -285,22 +303,26 @@ impl Chart for LineChart {
             screen_series.push(pts);
         }
 
-        if self.marker != Marker::None {
+        let marker = match (self.marker, self.lines) {
+            (Marker::None, false) => Marker::Dot,
+            (m, _) => m,
+        };
+        if marker != Marker::None {
             for (i, pts) in screen_series.iter().enumerate() {
                 let color = self.color_of(i);
                 for p in pts {
-                    let r = sw * 1.5;
+                    let r = if self.lines { sw * 1.5 } else { sw * 1.9 };
                     let c = Canvas::circle_pts(*p, r);
                     let outline = Stroke::new(color, sw * 0.8).wobble(0.15);
-                    match self.marker {
+                    match marker {
                         Marker::Dot => {
                             let ring = Canvas::circle_pts(*p, r + sw * 0.8);
-                            canvas.fill(&ring, FillStyle::Solid, self.theme.background);
+                            canvas.paint(&ring, self.theme.background);
                             canvas.fill(&c, FillStyle::Solid, color);
                             canvas.outline(&c, &outline);
                         }
                         Marker::Circle => {
-                            canvas.fill(&c, FillStyle::Solid, self.theme.background);
+                            canvas.paint(&c, self.theme.background);
                             canvas.outline(&c, &outline);
                         }
                         Marker::None => {}
