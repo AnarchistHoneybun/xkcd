@@ -1,0 +1,142 @@
+//! Chart types and their shared machinery.
+
+mod axes;
+mod bar;
+mod legend;
+mod line;
+mod pie;
+
+use std::path::Path;
+
+pub use bar::BarChart;
+pub use legend::LegendPosition;
+pub use line::{LineChart, Marker};
+pub use pie::{PieChart, PieLabels};
+
+use crate::error::Error;
+use crate::theme::Theme;
+
+/// Behavior shared by every chart: render to SVG, PNG, or a file.
+pub trait Chart {
+    /// The chart's visual settings.
+    fn theme(&self) -> &Theme;
+
+    /// Render the chart as an SVG document.
+    fn to_svg(&self) -> String;
+
+    /// Render the chart as PNG bytes. `scale` multiplies the pixel size
+    /// (use 2.0 for a high-DPI image).
+    #[cfg(feature = "png")]
+    fn to_png(&self, scale: f32) -> Result<Vec<u8>, Error> {
+        crate::render::svg_to_png(&self.to_svg(), scale)
+    }
+
+    /// Write the chart to `path`. The format comes from the file extension:
+    /// `.svg`, or `.png` (with the `png` feature).
+    fn save(&self, path: impl AsRef<Path>) -> Result<(), Error>
+    where
+        Self: Sized,
+    {
+        let path = path.as_ref();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let bytes = match ext.as_str() {
+            "svg" => self.to_svg().into_bytes(),
+            #[cfg(feature = "png")]
+            "png" => self.to_png(1.0)?,
+            _ => return Err(Error::UnsupportedFormat(ext)),
+        };
+        std::fs::write(path, bytes)?;
+        Ok(())
+    }
+}
+
+/// Generates the builder methods every chart shares (title, size, theme).
+macro_rules! common_builders {
+    () => {
+        /// Set the chart title, drawn centered at the top.
+        pub fn title(mut self, t: impl Into<String>) -> Self {
+            self.title = Some(t.into());
+            self
+        }
+
+        /// Output size in pixels (default 600×400).
+        pub fn size(mut self, width: u32, height: u32) -> Self {
+            self.width = width.max(50) as f64;
+            self.height = height.max(50) as f64;
+            self
+        }
+
+        /// Replace the whole theme.
+        pub fn with_theme(mut self, theme: $crate::theme::Theme) -> Self {
+            self.theme = theme;
+            self
+        }
+
+        /// Change the random seed: same seed, same wobble.
+        pub fn seed(mut self, seed: u64) -> Self {
+            self.theme.seed = seed;
+            self
+        }
+
+        /// Mutable access to the theme for fine-grained tweaks.
+        pub fn theme_mut(&mut self) -> &mut $crate::theme::Theme {
+            &mut self.theme
+        }
+    };
+}
+pub(crate) use common_builders;
+
+/// Generates `x_label` / `y_label` / `y_ticks` / `y_range` / `legend`
+/// builders for charts with axes.
+macro_rules! axes_builders {
+    () => {
+        /// Label under the x axis.
+        pub fn x_label(mut self, t: impl Into<String>) -> Self {
+            self.axes.x_label = Some(t.into());
+            self
+        }
+
+        /// Label beside the y axis (drawn rotated).
+        pub fn y_label(mut self, t: impl Into<String>) -> Self {
+            self.axes.y_label = Some(t.into());
+            self
+        }
+
+        /// Roughly how many y ticks to show (0 hides tick labels, which is
+        /// very xkcd).
+        pub fn y_ticks(mut self, n: usize) -> Self {
+            self.axes.y_ticks = n;
+            self
+        }
+
+        /// Force the y range instead of fitting it to the data.
+        pub fn y_range(mut self, lo: f64, hi: f64) -> Self {
+            self.axes.y_range = Some((lo, hi));
+            self
+        }
+
+        /// Draw arrowheads on the ends of the axes.
+        pub fn axis_arrows(mut self, on: bool) -> Self {
+            self.axes.arrows = on;
+            self
+        }
+
+        /// Faint horizontal grid lines at each y tick.
+        pub fn grid(mut self, on: bool) -> Self {
+            self.axes.grid = on;
+            self
+        }
+
+        /// Where to put the legend. Defaults to top-right when there is more
+        /// than one series.
+        pub fn legend(mut self, pos: $crate::chart::LegendPosition) -> Self {
+            self.legend = Some(pos);
+            self
+        }
+    };
+}
+pub(crate) use axes_builders;
