@@ -1,5 +1,5 @@
 //! Line chart examples. Writes into `out/`.
-use xkcd::{Chart, LineChart, Marker};
+use xkcd::{Chart, LineChart, Marker, YLabelPosition};
 
 fn main() -> Result<(), xkcd::Error> {
     std::fs::create_dir_all("out")?;
@@ -26,35 +26,33 @@ fn main() -> Result<(), xkcd::Error> {
     chart.save("out/line.svg")?;
     chart.save("out/line.png")?;
 
-    // The classic: unlabeled axes and a note.
-    let health = LineChart::new()
-        .title("Stove ownership")
+    // The comic look: capitals, no tick labels, a side y label, and a
+    // dashed marker with a note.
+    let comic = LineChart::new()
+        .with_theme(xkcd::Theme::classic())
         .series_xy(
-            "health",
+            "sleep",
             (0..=100).map(|i| {
                 let x = i as f64;
-                (
-                    x,
-                    if x < 60.0 {
-                        100.0
-                    } else {
-                        100.0 - (x - 60.0).powi(2) / 8.0
-                    },
-                )
+                let wiggle = (x * 0.7).sin() * 1.5 + (x * 1.9).cos();
+                let y = if x < 55.0 {
+                    80.0 + x * 0.1
+                } else {
+                    85.5 - (x - 55.0).powf(1.35) * 0.9
+                };
+                (x, y + wiggle)
             }),
         )
-        .color("#000000")
+        .color("#ff0000")
+        .smooth(false)
         .y_ticks(0)
+        .x_ticks(false)
         .x_label("Time")
-        .y_label("My overall health")
-        .y_range(-60.0, 110.0)
-        .axis_arrows(true)
-        .annotate(
-            "THE DAY I REALIZED\nI COULD COOK BACON\nWHENEVER I WANTED",
-            (60.0, 100.0),
-            (-30.0, 90.0),
-        );
-    health.save("out/line_health.png")?;
+        .y_label("Hours of\nsleep I\nget")
+        .y_label_position(YLabelPosition::Side)
+        .y_range(0.0, 100.0)
+        .vline(55.0, "The day I installed\na game on my phone");
+    comic.save("out/line_comic.png")?;
 
     let xy = LineChart::new()
         .title("Some functions")

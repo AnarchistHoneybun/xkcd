@@ -282,7 +282,8 @@ impl<'t> Canvas<'t> {
             angle: style.angle,
             wobble: self.theme.text_wobble,
         };
-        let glyphs = self.theme.font.layout(s, &layout, &mut self.rng);
+        let s = self.theme.case(s);
+        let glyphs = self.theme.font.layout(&s, &layout, &mut self.rng);
         if glyphs.is_empty() {
             return;
         }
@@ -291,7 +292,7 @@ impl<'t> Canvas<'t> {
             self.body,
             r#"<g {} stroke="none"><title>{}</title>"#,
             style.color.svg_attr("fill"),
-            escape(s),
+            escape(&s),
         );
         for g in glyphs {
             let defined = match self.glyphs.get(&g.id) {
@@ -316,7 +317,7 @@ impl<'t> Canvas<'t> {
     }
 
     pub fn measure(&self, s: &str, size: f64) -> f64 {
-        self.theme.font.measure(s, size)
+        self.theme.measure(s, size)
     }
 
     /// An arrowhead at `tip`, pointing along `dir`.

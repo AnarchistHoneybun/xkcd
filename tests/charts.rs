@@ -168,3 +168,30 @@ fn save_rejects_unknown_extension() {
     let err = BarChart::new().save(dir.join("x.bmp")).unwrap_err();
     assert!(matches!(err, xkcd::Error::UnsupportedFormat(_)));
 }
+
+#[test]
+fn comic_options() {
+    use xkcd::YLabelPosition;
+    for pos in [YLabelPosition::Rotated, YLabelPosition::Side, YLabelPosition::Top] {
+        let svg = LineChart::new()
+            .with_theme(Theme::classic())
+            .series("s", [1.0, 2.0, 3.0])
+            .y_label("multi\nline label")
+            .y_label_position(pos)
+            .y_axis(false)
+            .x_ticks(false)
+            .vline(1.0, "a note")
+            .vline(99.0, "off the chart, skipped")
+            .hline(2.5, "target")
+            .to_svg();
+        assert_valid(&svg);
+    }
+}
+
+#[test]
+fn uppercase_theme_changes_text() {
+    let lower = BarChart::new().title("hello").to_svg();
+    let upper = BarChart::new().title("hello").with_theme(Theme::classic()).to_svg();
+    assert!(lower.contains("<title>hello</title>"));
+    assert!(upper.contains("<title>HELLO</title>"));
+}

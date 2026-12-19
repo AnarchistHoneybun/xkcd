@@ -310,6 +310,7 @@ impl Chart for LineChart {
         }
 
         canvas.end_clip();
+        obstacles.extend(frame.draw_rules(&mut canvas, &self.axes));
 
         for a in &self.annotations {
             let target = pt(frame.x.map(a.target.0), frame.y.map(a.target.1));
@@ -322,7 +323,7 @@ impl Chart for LineChart {
             } else {
                 Anchor::Middle
             };
-            let (bw, bh) = self.theme.font.block_size(&a.text, size);
+            let (bw, bh) = self.theme.block_size(&a.text, size);
             // Start the leader at the edge of the text block facing the target.
             let start = match anchor {
                 Anchor::End => tp + pt(6.0, 0.0),

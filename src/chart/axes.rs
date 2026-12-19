@@ -18,6 +18,32 @@ pub(crate) struct AxesConfig {
     pub grid: bool,
     /// Dashed line at y = 0 when the range spans zero.
     pub zero_line: bool,
+    pub y_label_pos: YLabelPosition,
+    /// Draw the y axis line and its tick marks.
+    pub y_axis: bool,
+    /// Show x tick labels.
+    pub x_ticks: bool,
+    pub rules: Vec<Rule>,
+}
+
+/// Where the y-axis label goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum YLabelPosition {
+    /// Rotated 90°, running up the left side (the usual chart style).
+    #[default]
+    Rotated,
+    /// Upright, to the left of the axis (the comic style; use `\n` to wrap).
+    Side,
+    /// Upright, above the top of the y axis.
+    Top,
+}
+
+/// A dashed reference line with an optional note.
+#[derive(Debug, Clone)]
+pub(crate) struct Rule {
+    pub vertical: bool,
+    pub at: f64,
+    pub label: String,
 }
 
 impl Default for AxesConfig {
@@ -30,6 +56,10 @@ impl Default for AxesConfig {
             arrows: false,
             grid: false,
             zero_line: false,
+            y_label_pos: YLabelPosition::Rotated,
+            y_axis: true,
+            x_ticks: true,
+            rules: Vec::new(),
         }
     }
 }
@@ -72,7 +102,6 @@ pub(crate) fn layout(
     legend_items: &[LegendItem],
 ) -> Frame {
     let th = canvas.theme;
-    let font = &th.font;
 
     // ---- y domain + ticks
     let (mut dlo, mut dhi) = y_data;
@@ -99,7 +128,7 @@ pub(crate) fn layout(
     };
     let ytick_w = y_ticks
         .iter()
-        .map(|v| font.measure(&format_tick(*v, ystep), th.tick_size))
+        .map(|v| th.measure(&format_tick(*v, ystep), th.tick_size))
         .fold(0.0, f64::max);
 
     // ---- legend
@@ -110,13 +139,28 @@ pub(crate) fn layout(
     };
 
     // ---- margins
-    let mut top = PAD + font.cap_height(th.tick_size);
+    let mut top = PAD + th.font.cap_height(th.tick_size);
     if let Some(t) = title {
-        top = PAD + font.block_size(t, th.title_size).1 + 24.0;
+        top = PAD + th.block_size(t, th.title_size).1 + 24.0;
     }
-    let mut left = PAD + ytick_w + TICK_LEN + 8.0;
-    if cfg.y_label.is_some() {
-        left += font.cap_height(th.label_size) + 16.0;
+    let mut left = PAD + ytick_w + if ytick_w > 0.0 { TICK_LEN + 8.0 } else { 6.0 };
+    if let Some(yl) = &cfg.y_label {
+        let (bw, bh) = th.block_size(yl, th.label_size);
+        match cfg.y_label_pos {
+            YLabelPosition::Rotated => left += th.font.cap_height(th.label_size) + 16.0,
+            YLabelPosition::Side => left += bw + 16.0,
+            YLabelPosition::Top => top += bh + 14.0,
+        }
+    }
+    // Room for notes on vertical rules.
+    if cfg.rules.iter().any(|r| r.vertical && !r.label.is_empty()) {
+        let h = cfg
+            .rules
+            .iter()
+            .filter(|r| r.vertical)
+            .map(|r| th.block_size(&r.label, th.label_size * 0.85).1)
+            .fold(0.0, f64::max);
+        top += h * 0.3;
     }
     let mut right = PAD + 6.0;
     if let Some((LegendPosition::Right, l)) = &legend {
@@ -151,25 +195,28 @@ pub(crate) fn layout(
             (sc, 0.0, t)
         }
     };
+    let x_ticks = if cfg.x_ticks { x_ticks } else { Vec::new() };
     let x_rotate = matches!(x_axis, XAxis::Categories(_))
         && x_ticks
             .iter()
-            .any(|(_, l)| font.measure(l, th.tick_size) > band * 0.92);
-    let xtick_h = if x_rotate {
+            .any(|(_, l)| th.measure(l, th.tick_size) > band * 0.92);
+    let xtick_h = if x_ticks.is_empty() {
+        0.0
+    } else if x_rotate {
         let maxw = x_ticks
             .iter()
-            .map(|(_, l)| font.measure(l, th.tick_size))
+            .map(|(_, l)| th.measure(l, th.tick_size))
             .fold(0.0, f64::max);
-        maxw * 0.574 + font.cap_height(th.tick_size) // sin(35°)
+        maxw * 0.574 + th.font.cap_height(th.tick_size) // sin(35°)
     } else {
         x_ticks
             .iter()
-            .map(|(_, l)| font.block_size(l, th.tick_size).1)
-            .fold(font.cap_height(th.tick_size), f64::max)
+            .map(|(_, l)| th.block_size(l, th.tick_size).1)
+            .fold(th.font.cap_height(th.tick_size), f64::max)
     };
     let mut bottom = PAD + xtick_h + 12.0;
     if let Some(xl) = &cfg.x_label {
-        bottom += font.block_size(xl, th.label_size).1 + 14.0;
+        bottom += th.block_size(xl, th.label_size).1 + 14.0;
     }
     let plot_h = (canvas.height - top - bottom).max(10.0);
     let plot = Rect::new(left, top, plot_w, plot_h);
@@ -209,13 +256,27 @@ impl Frame {
             canvas.text(xl, pt(self.plot.center().x, h - PAD), &ts);
         }
         if let Some(yl) = &cfg.y_label {
-            let ts = canvas
-                .text_style(label_size)
-                .anchor(Anchor::Middle)
-                .valign(VAlign::Top)
-                .angle(-std::f64::consts::FRAC_PI_2);
-            // Rotated -90°: "top" of the text faces left, so x = PAD.
-            canvas.text(yl, pt(PAD, self.plot.center().y), &ts);
+            let ts = canvas.text_style(label_size);
+            match cfg.y_label_pos {
+                YLabelPosition::Rotated => {
+                    let ts = ts
+                        .anchor(Anchor::Middle)
+                        .valign(VAlign::Top)
+                        .angle(-std::f64::consts::FRAC_PI_2);
+                    // Rotated -90°: "top" of the text faces left, so x = PAD.
+                    canvas.text(yl, pt(PAD, self.plot.center().y), &ts);
+                }
+                YLabelPosition::Side => {
+                    let ts = ts.anchor(Anchor::Start).valign(VAlign::Middle);
+                    canvas.text(yl, pt(PAD, self.plot.center().y), &ts);
+                }
+                YLabelPosition::Top => {
+                    let ts = ts.anchor(Anchor::Start).valign(VAlign::Bottom);
+                    let ext = if cfg.arrows { 10.0 } else { 0.0 };
+                    let x = (self.plot.left() - 4.0).max(PAD);
+                    canvas.text(yl, pt(x, self.plot.top() - ext - 12.0), &ts);
+                }
+            }
         }
         if cfg.grid {
             let s = Stroke::new(ink.with_alpha(0.18), sw * 0.5).wobble(0.6);
@@ -238,10 +299,14 @@ impl Frame {
         let origin = pt(p.left(), p.bottom());
         let y_end = pt(p.left(), p.top() - ext);
         let x_end = pt(p.right() + ext, p.bottom());
-        canvas.line(origin, y_end, &axis);
+        if cfg.y_axis {
+            canvas.line(origin, y_end, &axis);
+        }
         canvas.line(origin, x_end, &axis);
         if cfg.arrows {
-            canvas.arrowhead(y_end, pt(0.0, -1.0), 10.0, &axis);
+            if cfg.y_axis {
+                canvas.arrowhead(y_end, pt(0.0, -1.0), 10.0, &axis);
+            }
             canvas.arrowhead(x_end, pt(1.0, 0.0), 10.0, &axis);
         }
 
@@ -256,7 +321,9 @@ impl Frame {
         let ts = canvas.text_style(tick_size);
         for v in self.y_ticks.clone() {
             let y = self.y.map(v);
-            canvas.line(pt(p.left() - TICK_LEN, y), pt(p.left(), y), &tick);
+            if cfg.y_axis {
+                canvas.line(pt(p.left() - TICK_LEN, y), pt(p.left(), y), &tick);
+            }
             let label = format_tick(v, self.y_step);
             canvas.text(
                 &label,
@@ -286,6 +353,56 @@ impl Frame {
                 );
             }
         }
+    }
+
+    /// Dashed reference lines and their notes. Returns the note boxes so
+    /// the legend can avoid them.
+    pub fn draw_rules(&self, canvas: &mut Canvas, cfg: &AxesConfig) -> Vec<Rect> {
+        let th = canvas.theme;
+        let (ink, sw, size) = (th.ink, th.stroke_width, th.label_size * 0.85);
+        let p = self.plot;
+        let mut boxes = Vec::new();
+        let st = Stroke::new(ink, sw * 0.8)
+            .dash(sw * 4.0, sw * 3.0)
+            .wobble(0.5);
+        for r in &cfg.rules {
+            let (bw, bh) = th.block_size(&r.label, size);
+            if r.vertical {
+                let x = self.x.map(r.at);
+                if x < p.left() - 1.0 || x > p.right() + 1.0 {
+                    continue;
+                }
+                canvas.line(pt(x, p.bottom()), pt(x, p.top() - bh * 0.3), &st);
+                if !r.label.is_empty() {
+                    // Note to the right of the line, unless that runs off the plot.
+                    let right = x + 8.0 + bw <= p.right() + 4.0;
+                    let (tx, anchor) = if right {
+                        (x + 8.0, Anchor::Start)
+                    } else {
+                        (x - 8.0, Anchor::End)
+                    };
+                    let ts = canvas.text_style(size).anchor(anchor).valign(VAlign::Top);
+                    canvas.text(&r.label, pt(tx, p.top() - bh * 0.3), &ts);
+                    let x0 = if right { tx } else { tx - bw };
+                    boxes.push(Rect::new(x0, p.top(), bw, bh));
+                }
+            } else {
+                let y = self.y.map(r.at);
+                if y < p.top() - 1.0 || y > p.bottom() + 1.0 {
+                    continue;
+                }
+                canvas.line(pt(p.left(), y), pt(p.right(), y), &st);
+                if !r.label.is_empty() {
+                    let ts = canvas
+                        .text_style(size)
+                        .anchor(Anchor::End)
+                        .valign(VAlign::Bottom);
+                    canvas.text(&r.label, pt(p.right() - 4.0, y - 6.0), &ts);
+                    boxes.push(Rect::new(p.right() - 4.0 - bw, y - 6.0 - bh, bw, bh));
+                }
+            }
+        }
+        boxes
     }
 
     /// The legend, if one is configured.

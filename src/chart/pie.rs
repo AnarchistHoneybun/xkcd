@@ -216,7 +216,7 @@ impl Chart for PieChart {
                 .anchor(Anchor::Middle)
                 .valign(VAlign::Top);
             canvas.text(t, pt(self.width / 2.0, pad), &ts);
-            top += font.block_size(t, th.title_size).1 + 20.0;
+            top += th.block_size(t, th.title_size).1 + 20.0;
         }
 
         // ---- slices
@@ -260,7 +260,7 @@ impl Chart for PieChart {
         let outside_w = if show_labels {
             placed
                 .iter()
-                .map(|p| font.measure(&p.text, size))
+                .map(|p| th.measure(&p.text, size))
                 .fold(0.0, f64::max)
         } else {
             0.0
@@ -301,7 +301,7 @@ impl Chart for PieChart {
             let mut outside: Vec<(f64, &Placed)> = Vec::new();
             for p in &placed {
                 let mid = (p.a0 + p.a1) / 2.0;
-                let tw = font.measure(&p.text, size);
+                let tw = th.measure(&p.text, size);
                 let lr = if ri > 1.0 { (r + ri) / 2.0 } else { r * 0.62 };
                 let chord = (p.a1 - p.a0).min(PI) * lr;
                 let radial_room = if ri > 1.0 { r - ri } else { r * 0.8 };

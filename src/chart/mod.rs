@@ -8,6 +8,7 @@ mod pie;
 
 use std::path::Path;
 
+pub use axes::YLabelPosition;
 pub use bar::BarChart;
 pub use legend::LegendPosition;
 pub use line::{LineChart, Marker};
@@ -131,8 +132,48 @@ macro_rules! axes_builders {
             self
         }
 
-        /// Where to put the legend. Defaults to top-right when there is more
-        /// than one series.
+        /// Where the y-axis label goes.
+        pub fn y_label_position(mut self, pos: $crate::chart::YLabelPosition) -> Self {
+            self.axes.y_label_pos = pos;
+            self
+        }
+
+        /// Hide the y axis line and tick marks (tick labels still follow
+        /// [`y_ticks`](Self::y_ticks)).
+        pub fn y_axis(mut self, on: bool) -> Self {
+            self.axes.y_axis = on;
+            self
+        }
+
+        /// Show or hide the x tick labels.
+        pub fn x_ticks(mut self, on: bool) -> Self {
+            self.axes.x_ticks = on;
+            self
+        }
+
+        /// A dashed vertical line at `x` with an optional note (pass `""`
+        /// for none). For categorical axes, `x` is the category index.
+        pub fn vline(mut self, x: f64, label: impl Into<String>) -> Self {
+            self.axes.rules.push($crate::chart::axes::Rule {
+                vertical: true,
+                at: x,
+                label: label.into(),
+            });
+            self
+        }
+
+        /// A dashed horizontal line at `y` with an optional note.
+        pub fn hline(mut self, y: f64, label: impl Into<String>) -> Self {
+            self.axes.rules.push($crate::chart::axes::Rule {
+                vertical: false,
+                at: y,
+                label: label.into(),
+            });
+            self
+        }
+
+        /// Where to put the legend. Defaults to the emptiest corner when
+        /// there is more than one series.
         pub fn legend(mut self, pos: $crate::chart::LegendPosition) -> Self {
             self.legend = Some(pos);
             self

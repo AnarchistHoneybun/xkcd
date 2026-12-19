@@ -64,6 +64,8 @@ pub struct Theme {
     pub fill: FillStyle,
     /// Opacity of solid fills.
     pub fill_opacity: f32,
+    /// Write all text in capitals, as Randall does.
+    pub uppercase: bool,
 }
 
 impl Default for Theme {
@@ -84,6 +86,7 @@ impl Default for Theme {
             halo: true,
             fill: FillStyle::Solid,
             fill_opacity: 0.9,
+            uppercase: false,
         }
     }
 }
@@ -105,6 +108,34 @@ impl Theme {
             ink: Color::hex("#eeeeee").unwrap(),
             ..Theme::default()
         }
+    }
+
+    /// Closest to the comic: all-caps text, black-and-white-friendly.
+    pub fn classic() -> Self {
+        Theme {
+            uppercase: true,
+            fill_opacity: 1.0,
+            ..Theme::default()
+        }
+    }
+
+    /// Apply text transforms (e.g. [`Theme::uppercase`]).
+    pub fn case<'a>(&self, s: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.uppercase {
+            std::borrow::Cow::Owned(s.to_uppercase())
+        } else {
+            std::borrow::Cow::Borrowed(s)
+        }
+    }
+
+    /// Width in px of `s` at `size`, as it will be drawn.
+    pub fn measure(&self, s: &str, size: f64) -> f64 {
+        self.font.measure(&self.case(s), size)
+    }
+
+    /// `(width, height)` of a text block as it will be drawn.
+    pub fn block_size(&self, s: &str, size: f64) -> (f64, f64) {
+        self.font.block_size(&self.case(s), size)
     }
 
     /// Color for series `i`.

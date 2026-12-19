@@ -42,7 +42,9 @@ mod sketch;
 mod svg;
 mod theme;
 
-pub use chart::{BarChart, Chart, LegendPosition, LineChart, Marker, PieChart, PieLabels};
+pub use chart::{
+    BarChart, Chart, LegendPosition, LineChart, Marker, PieChart, PieLabels, YLabelPosition,
+};
 pub use color::{Color, PALETTE};
 pub use error::Error;
 pub use font::{Font, FontError};

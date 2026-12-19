@@ -1,5 +1,5 @@
 //! Bar chart examples. Writes into `out/`.
-use xkcd::{BarChart, Chart, FillStyle, LegendPosition};
+use xkcd::{BarChart, Chart, FillStyle, LegendPosition, YLabelPosition};
 
 fn main() -> Result<(), xkcd::Error> {
     std::fs::create_dir_all("out")?;
@@ -36,5 +36,18 @@ fn main() -> Result<(), xkcd::Error> {
         .y_ticks(0)
         .axis_arrows(true);
     hatched.save("out/bar_stacked.png")?;
+
+    // Comic style: black bars, no y axis, a label on top.
+    let ink = BarChart::new()
+        .with_theme(xkcd::Theme::classic())
+        .labels(["1", "2", "3"])
+        .series_colored("ink", [7.0, 9.0, 4.0], "#000000")
+        .y_ticks(0)
+        .y_axis(false)
+        .y_label("Pages of notes\nper meeting:")
+        .y_label_position(YLabelPosition::Top)
+        .bar_width(0.35)
+        .size(360, 300);
+    ink.save("out/bar_comic.png")?;
     Ok(())
 }

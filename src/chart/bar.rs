@@ -329,6 +329,7 @@ impl Chart for BarChart {
             );
         }
 
+        obstacles.extend(frame.draw_rules(&mut canvas, &self.axes));
         frame.draw_legend(&mut canvas, &items, &obstacles);
         canvas.finish()
     }
