@@ -83,6 +83,25 @@ pub fn render(
 
 /// The commented starter spec for a chart type ("bar", "line", "pie",
 /// "radar").
+/// The spec as TOML, for saving to a file.
+///
+/// TOML input is returned unchanged (comments and all). JSON input is
+/// converted, keeping its key order. Anything that isn't a valid chart spec
+/// is an error, so the saved file always works with `xkcd render`.
+pub fn spec_to_toml(spec: &str) -> Result<String, String> {
+    ChartSpec::parse(spec).map_err(|e| e.to_string())?;
+    if !spec.trim_start().starts_with('{') {
+        return Ok(spec.to_string());
+    }
+    let value: serde_json::Value = serde_json::from_str(spec).map_err(|e| e.to_string())?;
+    toml::to_string(&value).map_err(|e| format!("can't write this spec as TOML: {e}"))
+}
+
+#[wasm_bindgen]
+pub fn to_toml(spec: &str) -> Result<String, JsError> {
+    spec_to_toml(spec).map_err(|e| JsError::new(&e))
+}
+
 #[wasm_bindgen]
 pub fn template(kind: &str) -> Option<String> {
     xkcd::spec::template(kind).map(str::to_string)
@@ -165,5 +184,17 @@ mod tests {
     fn errors_are_strings() {
         let e = render_spec("type = \"bar\"\ntitel = 1", ON).unwrap_err();
         assert!(e.contains("titel"));
+    }
+
+    #[test]
+    fn toml_export() {
+        let t = template("pie").unwrap();
+        assert_eq!(spec_to_toml(&t).unwrap(), t);
+        let json = r#"{"type": "bar", "title": "Hi", "labels": ["a", "b"],
+            "series": [{"name": "s", "values": [1, 2]}]}"#;
+        let out = spec_to_toml(json).unwrap();
+        assert!(out.starts_with("type = \"bar\""), "{out}");
+        assert!(ChartSpec::parse(&out).is_ok(), "{out}");
+        assert!(spec_to_toml("type = \"nope\"").is_err());
     }
 }

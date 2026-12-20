@@ -11,3 +11,6 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 xkcd = { path = "..", default-features = false, features = ["spec"] }
 wasm-bindgen = "0.2"
+# Only for turning a JSON spec into TOML for the "Download TOML" button.
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "1"

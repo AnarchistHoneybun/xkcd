@@ -1,11 +1,12 @@
-# xkcd
+# xkcd: xkcd kind chart draw-er
 
-Hand-drawn, [xkcd](https://xkcd.com)-style charts for Rust, rendered as static
-SVG or PNG images. Inspired by [chart.xkcd](https://github.com/timqian/chart.xkcd),
-but produces images instead of interactive browser widgets.
+A Rust lib to draw the kind of charts you find in [xkcd](https://xkcd.com)
+comics.Inspired by
+[chart.xkcd](https://github.com/timqian/chart.xkcd), but produces static SVG or PNG's instead
+of interactive browser widgets.
 
 Try it in the browser: **[playground](https://anarchisthoneybun.github.io/xkcd/)**
-(the library compiled to WebAssembly; edit a chart spec and watch it redraw).
+(uses wasm).
 
 <table>
   <tr>
@@ -63,9 +64,6 @@ fill style, and how wobbly lines and text are.
 - `Theme::crisp()`: the same font, but with straight lines.
 - `Theme::dark()`: light ink on a dark background.
 
-Output is deterministic. The wobble comes from a seeded generator, so the same
-chart always renders the same way; change it with `.seed(n)`.
-
 ## Command line
 
 The `xkcd` binary draws charts without writing any Rust:
@@ -107,10 +105,7 @@ color = "#dd4528"
 ```
 
 The output format comes from the file extension (`.svg` or `.png`). Without
-`-o`, SVG goes to stdout. Unknown keys in a spec are reported as errors, so
-typos don't fail silently. Run `xkcd <command> --help` for every option. From
-Rust, the same specs load through `xkcd::spec::ChartSpec` with the `spec`
-feature.
+`-o`, SVG goes to stdout. Run `xkcd <command> --help` for every option.
 
 ## How it works
 
@@ -118,17 +113,11 @@ chart.xkcd gets its look from an SVG `feTurbulence` displacement filter. This
 crate bends the geometry itself instead:
 
 1. Every line is resampled densely and pushed sideways by smooth, seeded
-   multi-octave noise. Long straight segments also get a slight random bow,
-   like a line drawn without a ruler.
-2. Fills are wobbled separately from their outlines, so they look colored in
-   by hand.
+   multi-octave noise. Long straight segments also get random bow.
+2. Fills are wobbled separately from their outlines.
 3. Text is shaped with `rustybuzz` and drawn as glyph outlines, with each glyph
    slightly rotated and offset. Outlines are defined once in `<defs>` and
    placed with `<use>`.
-
-Because of this, the output looks the same in browsers, librsvg, Inkscape, and
-`resvg`. `resvg` handles PNG output (the `png` feature, on by default), and no
-system fonts are needed.
 
 ## Examples
 

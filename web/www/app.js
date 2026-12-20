@@ -1,5 +1,5 @@
 // xkcd chart playground: edit a spec, flip some toggles, get a chart.
-import init, { render, template, version } from "./pkg/xkcd_web.js";
+import init, { render, template, to_toml, version } from "./pkg/xkcd_web.js";
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -18,6 +18,56 @@ const editor = $("#spec");
 const preview = $("#preview");
 const errorBox = $("#error");
 const status = $("#status");
+const highlight = $("#highlight");
+
+// ------------------------------------------------------------------ editor
+
+const escapeHtml = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// Grey out TOML comments: a `#` outside any string runs to the end of the
+// line. Strings ("...", '...', and the triple-quoted forms) are tracked
+// across lines so a `#` inside a color like "#ff0000" isn't a comment.
+function highlightToml(text) {
+  let html = "";
+  let plain = 0; // start of text not yet emitted
+  let quote = ""; // the delimiter of the string we're in, if any
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === "\\" && quote[0] === '"') i++;
+      else if (text.startsWith(quote, i)) {
+        i += quote.length - 1;
+        quote = "";
+      } else if (ch === "\n" && quote.length === 1) quote = ""; // unterminated
+    } else if (ch === '"' || ch === "'") {
+      quote = text.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+      i += quote.length - 1;
+    } else if (ch === "#") {
+      let end = text.indexOf("\n", i);
+      if (end < 0) end = text.length;
+      html += escapeHtml(text.slice(plain, i));
+      html += `<span class="tok-comment">${escapeHtml(text.slice(i, end))}</span>`;
+      plain = end;
+      i = end - 1;
+    }
+  }
+  // A trailing newline needs something after it to take up a line.
+  return html + escapeHtml(text.slice(plain)) + "\n";
+}
+
+function refreshHighlight() {
+  highlight.innerHTML = highlightToml(editor.value);
+  syncScroll();
+}
+
+function syncScroll() {
+  highlight.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
+}
+
+function setEditor(text) {
+  editor.value = text;
+  refreshHighlight();
+}
 
 // ------------------------------------------------------------------ render
 
@@ -57,7 +107,7 @@ function drawSoon() {
 function setKind(kind, { load = true } = {}) {
   if (load && kind !== state.kind) {
     state.drafts[state.kind] = editor.value;
-    editor.value = state.drafts[kind] ?? template(kind);
+    setEditor(state.drafts[kind] ?? template(kind));
   }
   state.kind = kind;
   $$(".kind").forEach((b) => b.classList.toggle("active", b.dataset.kind === kind));
@@ -107,7 +157,7 @@ function loadFromUrl() {
     const data = decode(location.hash.slice(1));
     if (typeof data.s !== "string") return false;
     setKind(KINDS.includes(data.k) ? data.k : "bar", { load: false });
-    editor.value = data.s;
+    setEditor(data.s);
     for (const [k, v] of Object.entries(data.t ?? {})) {
       if (k in state.toggles) setToggle(k, Boolean(v));
     }
@@ -160,6 +210,15 @@ function downloadPng(scale = 2) {
   img.src = url;
 }
 
+function downloadToml(btn) {
+  try {
+    const text = to_toml(editor.value);
+    download(new Blob([text], { type: "application/toml" }), "chart.toml");
+  } catch {
+    flash(btn, "Fix the spec first");
+  }
+}
+
 async function copyLink(btn) {
   clearTimeout(urlTimer);
   const data = { k: state.kind, s: editor.value, t: state.toggles, seed: state.seed };
@@ -202,12 +261,16 @@ function wire() {
   });
 
   $("#reset").addEventListener("click", () => {
-    editor.value = template(state.kind);
+    setEditor(template(state.kind));
     delete state.drafts[state.kind];
     draw();
   });
 
-  editor.addEventListener("input", drawSoon);
+  editor.addEventListener("input", () => {
+    refreshHighlight();
+    drawSoon();
+  });
+  editor.addEventListener("scroll", syncScroll);
 
   // Tab indents instead of leaving the editor.
   editor.addEventListener("keydown", (e) => {
@@ -215,11 +278,13 @@ function wire() {
     e.preventDefault();
     const { selectionStart: s, selectionEnd: end } = editor;
     editor.setRangeText("  ", s, end, "end");
+    refreshHighlight();
     drawSoon();
   });
 
   $("#download-svg").addEventListener("click", downloadSvg);
   $("#download-png").addEventListener("click", () => downloadPng(2));
+  $("#download-toml").addEventListener("click", (e) => downloadToml(e.currentTarget));
   $("#copy-link").addEventListener("click", (e) => copyLink(e.currentTarget));
 }
 
@@ -234,7 +299,10 @@ async function main() {
   wire();
   if (!loadFromUrl()) {
     setKind("bar", { load: false });
-    editor.value = template("bar");
+    setEditor(template("bar"));
+    // Start with the chart in the opposite scheme to the page, so it stands
+    // out: a dark chart on a light page, a light one on a dark page.
+    setToggle("dark", !matchMedia("(prefers-color-scheme: dark)").matches);
   }
   draw();
 }

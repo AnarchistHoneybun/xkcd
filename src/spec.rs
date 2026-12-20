@@ -729,38 +729,44 @@ pub fn template(kind: &str) -> Option<&'static str> {
 
 const BAR_TEMPLATE: &str = r##"# xkcd bar chart. Render with: xkcd render this.toml -o chart.png
 type = "bar"
-title = "How I spend my workday"
+title = "Olympic podium value over the years"
 # width = 600
 # height = 400
 # theme = "classic"        # default | classic | crisp | dark, or a [theme] table
 # seed = 1                 # change for a different wobble
-# legend = true            # true | false | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "right"
+legend = "top-left"        # true | false | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "right"
 
-labels = ["Meetings", "Email", "Coffee", "Actual work"]
-x_label = "Activity"
-y_label = "Hours"
+labels = ["1912", "1948", "1984", "2020"]
+# x_label = "Games"
+y_label = "Metal value (2020 US$)"
 # y_label_position = "side"  # rotated | side | top
 # y_ticks = 5                # 0 hides the numbers
-# y_range = [0, 10]
+# y_range = [0, 800]
 # grid = true
 # axis_arrows = true
 # stacked = true
-# show_values = true
+show_values = true
 # colorful = true            # one color per bar (single series only)
 # fill = "hatch"             # none | solid | hatch | cross-hatch
 
 [[series]]
-name = "Planned"
-values = [1.0, 0.5, 0.5, 6.0]
-# color = "#28a3dd"
+name = "Silver"
+values = [9, 15, 83, 363]
+color = "#b4bcc8"
 
 [[series]]
-name = "Actual"
-values = [3.5, 2.0, 1.5, 0.5]
+name = "Gold"
+values = [417, 88, 255, 705]
+color = "#f3db52"
+
+[[series]]
+name = "Bronze"
+values = [0.2, 0.3, 0.4, 2.6]
+color = "#dd4528"
 
 # [[hlines]]
-# at = 2
-# label = "Sanity line"
+# at = 500
+# label = "Worth melting down"
 "##;
 
 const LINE_TEMPLATE: &str = r##"# xkcd line chart. Render with: xkcd render this.toml -o chart.png

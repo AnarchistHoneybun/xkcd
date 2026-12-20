@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>xkcd: hand-drawn charts in Rust</title>
   <meta name="description" content="Draw xkcd-style bar, line, pie and radar charts in your browser. Powered by a Rust library compiled to WebAssembly.">
   <link rel="stylesheet" href="style.css">
@@ -11,7 +12,7 @@
 <body>
   <header class="site-header">
     <h1>xkcd</h1>
-    <p class="tagline">hand-drawn charts, from Rust, in your browser</p>
+    <p class="tagline">Rust-drawn charts, coded in hand</p>
     <nav>
       <a href="https://github.com/AnarchistHoneybun/xkcd">GitHub</a>
       <a href="https://github.com/AnarchistHoneybun/xkcd#command-line">CLI</a>
@@ -42,13 +43,11 @@
         <label for="spec">Chart spec <span class="muted">(TOML or JSON)</span></label>
         <button type="button" class="link-button" id="reset">Reset example</button>
       </div>
-      <textarea id="spec" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <div class="editor">
+        <pre class="highlight" aria-hidden="true"><div class="hl-inner" id="highlight"></div></pre>
+        <textarea id="spec" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      </div>
       <div id="error" class="error" role="alert" hidden></div>
-      <p class="hint">
-        Change the titles, labels, numbers and colors right in the text. The chart
-        redraws as you type. The buttons above override the spec's theme,
-        legend and seed.
-      </p>
     </section>
 
     <section class="pane preview-pane">
@@ -62,10 +61,11 @@
       <div class="actions">
         <button type="button" class="sketch" id="download-svg">Download SVG</button>
         <button type="button" class="sketch" id="download-png">Download PNG</button>
+        <button type="button" class="sketch" id="download-toml" title="Save the spec as chart.toml">Download TOML</button>
         <button type="button" class="sketch" id="copy-link">Copy link</button>
       </div>
       <p class="cli-hint">
-        Same chart from the command line: save the spec as <code>chart.toml</code>, then run
+        Download the spec as <code>chart.toml</code>, then run
         <code>xkcd render chart.toml -o chart.png</code>.
       </p>
     </section>

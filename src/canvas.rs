@@ -220,24 +220,50 @@ impl<'t> Canvas<'t> {
             FillStyle::Hatch { angle, spacing } => self.hatch(pts, angle, spacing, color),
             FillStyle::CrossHatch { angle, spacing } => {
                 self.hatch(pts, angle, spacing, color);
-                self.hatch(pts, angle + 90.0, spacing, color);
+                // A second pass by hand is never exactly perpendicular or at
+                // the same pitch as the first, which keeps it from reading as
+                // a printed mesh.
+                let j = self.hatch_jitter();
+                let turn = 90.0 + j * self.rng.range(-14.0, 14.0);
+                let pitch = spacing * (1.0 + j * self.rng.range(0.05, 0.3));
+                self.hatch(pts, angle + turn, pitch, color);
             }
         }
     }
 
+    /// How irregular hatching should be: 1.0 at the default wobble, 0 when
+    /// the theme is crisp.
+    fn hatch_jitter(&self) -> f64 {
+        let def = crate::sketch::Sketch::default().amplitude;
+        (self.theme.sketch.amplitude / def).clamp(0.0, 1.5)
+    }
+
     fn hatch(&mut self, pts: &[Point], angle_deg: f64, spacing: f64, color: Color) {
-        let segs = hatch_segments(pts, angle_deg.to_radians(), spacing, &mut self.rng);
-        if segs.is_empty() {
+        let j = self.hatch_jitter();
+        let strokes = hatch_segments(pts, angle_deg.to_radians(), spacing, j, &mut self.rng);
+        if strokes.is_empty() {
             return;
         }
         let sk = self.theme.sketch.scaled(0.5);
-        let mut d = String::new();
-        for (a, b) in segs {
-            let p = sk.apply(&[a, b], false, &mut self.rng);
-            d.push_str(&polyline_d(&p, false));
+        let base = (self.theme.stroke_width * 0.6).max(1.0);
+        // Group strokes by pen pressure into a few widths, one path each.
+        let mut paths = [String::new(), String::new(), String::new()];
+        for st in strokes {
+            let p = sk.apply(&[st.a, st.b], false, &mut self.rng);
+            let bucket = if st.weight < 0.9 {
+                0
+            } else if st.weight > 1.1 {
+                2
+            } else {
+                1
+            };
+            paths[bucket].push_str(&polyline_d(&p, false));
         }
-        let w = (self.theme.stroke_width * 0.6).max(1.0);
-        self.emit_stroke(&d, &Stroke::new(color, w));
+        for (d, k) in paths.iter().zip([0.8, 1.0, 1.2]) {
+            if !d.is_empty() {
+                self.emit_stroke(d, &Stroke::new(color, base * k));
+            }
+        }
     }
 
     /// Filled + outlined closed shape.

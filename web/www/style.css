@@ -12,10 +12,29 @@
   --accent: #dd4528;
   --panel: #fff;
   --error-bg: #fff1ee;
+  --comment: #a6a29a;
+  --code-bg: rgba(0, 0, 0, 0.06);
+  color-scheme: light;
   --hand: "xkcd Script", "Comic Sans MS", "Comic Neue", cursive;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   /* The classic "drawn with a marker" uneven border. */
   --wobbly: 255px 15px 225px 15px / 15px 225px 15px 255px;
+}
+
+/* Follow the reader's system setting. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1a1a19;
+    --ink: #ececea;
+    --muted: #9b9a96;
+    --line: #d8d8d4;
+    --accent: #f0694c;
+    --panel: #232322;
+    --error-bg: #3a1f19;
+    --comment: #6c6b67;
+    --code-bg: rgba(255, 255, 255, 0.09);
+    color-scheme: dark;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -144,21 +163,50 @@ a:hover { color: var(--accent); }
   font-size: 20px;
 }
 
-textarea#spec {
-  width: 100%;
-  min-height: 460px;
-  resize: vertical;
-  font: 13.5px/1.55 var(--mono);
-  color: var(--ink);
+/* The editor is a transparent textarea over a highlighted copy of its text,
+   so comments can be greyed out while it stays a plain, native textarea. */
+.editor {
+  position: relative;
   background: var(--panel);
-  border: 2px solid var(--line);
   border-radius: 6px;
-  padding: 12px 14px;
+}
+
+.editor pre.highlight,
+textarea#spec {
+  font: 13.5px/1.55 var(--mono);
   tab-size: 2;
   white-space: pre;
   overflow-wrap: normal;
-  overflow-x: auto;
+  letter-spacing: normal;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  margin: 0;
 }
+
+.editor pre.highlight {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--ink);
+  border-color: transparent;
+}
+.hl-inner { display: block; will-change: transform; }
+.tok-comment { color: var(--comment); }
+
+textarea#spec {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 460px;
+  resize: vertical;
+  color: transparent;
+  caret-color: var(--ink);
+  background: transparent;
+  overflow: auto;
+}
+textarea#spec::selection { color: transparent; background: rgba(221, 69, 40, 0.28); }
 textarea#spec:focus { outline: 3px dashed var(--accent); outline-offset: 2px; }
 
 .error {
@@ -175,7 +223,7 @@ textarea#spec:focus { outline: 3px dashed var(--accent); outline-offset: 2px; }
 
 code {
   font: 0.9em var(--mono);
-  background: rgba(0, 0, 0, 0.06);
+  background: var(--code-bg);
   padding: 1px 5px;
   border-radius: 4px;
 }
