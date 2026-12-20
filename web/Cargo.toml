@@ -1,0 +1,13 @@
+[package]
+name = "xkcd-web"
+version = "0.1.0"
+edition = "2024"
+description = "Browser playground for the xkcd chart library (WebAssembly)"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+xkcd = { path = "..", default-features = false, features = ["spec"] }
+wasm-bindgen = "0.2"

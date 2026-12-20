@@ -6,7 +6,7 @@ rust-version = "1.89"
 description = "Hand-drawn, xkcd-style static charts (bar, line, pie, ...) rendered to SVG and PNG"
 keywords = ["xkcd", "chart", "plot", "svg", "visualization"]
 categories = ["visualization", "graphics"]
-exclude = ["/out"]
+exclude = ["/out", "/web", "/.github"]
 
 [features]
 default = ["png"]
@@ -39,3 +39,14 @@ required-features = ["png"]
 name = "cli"
 required-features = ["cli"]
 
+
+[workspace]
+members = ["web"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+
+# Smaller WebAssembly for the playground.
+[profile.release.package.xkcd-web]
+opt-level = "s"

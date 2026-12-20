@@ -294,3 +294,28 @@ fn radar_variants() {
             .to_svg(),
     );
 }
+
+#[test]
+fn pie_legend_drops_outside_labels() {
+    let pie =
+        || PieChart::new().slices([("A very long label that cannot fit", 1.0), ("Big", 30.0)]);
+    // Without a legend the long label goes outside, with a leader line.
+    let plain = pie().to_svg();
+    assert!(plain.contains("<title>A very long label that cannot fit</title>"));
+    // With a legend, Auto keeps only inside labels; the legend names it.
+    let with_legend = pie().show_legend(true).to_svg();
+    assert_eq!(
+        with_legend
+            .matches("<title>A very long label that cannot fit</title>")
+            .count(),
+        1
+    );
+    // Outside mode still forces them.
+    let forced = pie().show_legend(true).labels(PieLabels::Outside).to_svg();
+    assert_eq!(
+        forced
+            .matches("<title>A very long label that cannot fit</title>")
+            .count(),
+        2
+    );
+}

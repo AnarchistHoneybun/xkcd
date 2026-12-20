@@ -276,7 +276,12 @@ impl Chart for PieChart {
         let size = th.label_size * 0.9;
         let cap = font.cap_height(size);
         let show_labels = matches!(self.labels, PieLabels::Auto | PieLabels::Outside);
-        let outside_w = if show_labels {
+        // With a legend naming every slice, Auto keeps only the labels that
+        // fit inside their slices; outside labels would just repeat the
+        // legend and shrink the pie.
+        let inside_only = self.labels == PieLabels::Auto && legend_pos.is_some();
+        let outside_room = show_labels && !inside_only;
+        let outside_w = if outside_room {
             placed
                 .iter()
                 .map(|p| th.measure(&p.text, size))
@@ -284,9 +289,9 @@ impl Chart for PieChart {
         } else {
             0.0
         };
-        let max_r_h = area.h / 2.0 - if show_labels { cap + 14.0 } else { 6.0 };
+        let max_r_h = area.h / 2.0 - if outside_room { cap + 14.0 } else { 6.0 };
         let max_r_w = area.w / 2.0
-            - if show_labels {
+            - if outside_room {
                 (outside_w + 30.0).min(area.w * 0.28)
             } else {
                 6.0
@@ -309,7 +314,7 @@ impl Chart for PieChart {
                     let fits = text_fits_in_slice(pos, tw, cap, c, r, ri, p.a0, p.a1);
                     if self.labels == PieLabels::Auto && fits {
                         inside.push((pos, p.text.clone()));
-                    } else {
+                    } else if !inside_only {
                         outside.push((mid, p.text.clone()));
                     }
                 }

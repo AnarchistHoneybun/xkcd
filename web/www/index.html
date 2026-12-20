@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>xkcd: hand-drawn charts in Rust</title>
+  <meta name="description" content="Draw xkcd-style bar, line, pie and radar charts in your browser. Powered by a Rust library compiled to WebAssembly.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="fonts/xkcd-script.ttf" as="font" type="font/ttf" crossorigin>
+</head>
+<body>
+  <header class="site-header">
+    <h1>xkcd</h1>
+    <p class="tagline">hand-drawn charts, from Rust, in your browser</p>
+    <nav>
+      <a href="https://github.com/AnarchistHoneybun/xkcd">GitHub</a>
+      <a href="https://github.com/AnarchistHoneybun/xkcd#command-line">CLI</a>
+    </nav>
+  </header>
+
+  <section class="controls" aria-label="Chart controls">
+    <div class="group" role="group" aria-labelledby="chart-label">
+      <span class="group-label" id="chart-label">Chart</span>
+      <button type="button" class="sketch kind" data-kind="bar">Bar</button>
+      <button type="button" class="sketch kind" data-kind="line">Line</button>
+      <button type="button" class="sketch kind" data-kind="pie">Pie</button>
+      <button type="button" class="sketch kind" data-kind="radar">Radar</button>
+    </div>
+    <div class="group" role="group" aria-labelledby="style-label">
+      <span class="group-label" id="style-label">Style</span>
+      <button type="button" class="sketch toggle" data-toggle="dark" aria-pressed="false">Dark mode</button>
+      <button type="button" class="sketch toggle" data-toggle="legend" aria-pressed="true">Legend</button>
+      <button type="button" class="sketch toggle" data-toggle="uppercase" aria-pressed="false">ALL CAPS</button>
+      <button type="button" class="sketch toggle" data-toggle="handDrawn" aria-pressed="true">Hand-drawn</button>
+      <button type="button" class="sketch" id="reroll" title="Pick a new random wobble">New wobble</button>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <section class="pane editor-pane">
+      <div class="pane-head">
+        <label for="spec">Chart spec <span class="muted">(TOML or JSON)</span></label>
+        <button type="button" class="link-button" id="reset">Reset example</button>
+      </div>
+      <textarea id="spec" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <div id="error" class="error" role="alert" hidden></div>
+      <p class="hint">
+        Change the titles, labels, numbers and colors right in the text. The chart
+        redraws as you type. The buttons above override the spec's theme,
+        legend and seed.
+      </p>
+    </section>
+
+    <section class="pane preview-pane">
+      <div class="pane-head">
+        <span>Preview</span>
+        <span class="muted" id="status"></span>
+      </div>
+      <div id="preview" class="preview" aria-live="polite">
+        <p class="loading">Sharpening pencils…</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="sketch" id="download-svg">Download SVG</button>
+        <button type="button" class="sketch" id="download-png">Download PNG</button>
+        <button type="button" class="sketch" id="copy-link">Copy link</button>
+      </div>
+      <p class="cli-hint">
+        Same chart from the command line: save the spec as <code>chart.toml</code>, then run
+        <code>xkcd render chart.toml -o chart.png</code>.
+      </p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      Made with the <a href="https://github.com/AnarchistHoneybun/xkcd">xkcd</a> Rust crate
+      <span id="version"></span>, compiled to WebAssembly. Inspired by
+      <a href="https://github.com/timqian/chart.xkcd">chart.xkcd</a> and, of course,
+      <a href="https://xkcd.com">xkcd</a>.
+    </p>
+    <p>
+      Lettering: <a href="https://github.com/ipython/xkcd-font">xkcd Script</a>, from Randall
+      Munroe's handwriting, <a href="https://creativecommons.org/licenses/by-nc/3.0/">CC BY-NC 3.0</a>.
+    </p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

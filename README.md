@@ -4,6 +4,9 @@ Hand-drawn, [xkcd](https://xkcd.com)-style charts for Rust, rendered as static
 SVG or PNG images. Inspired by [chart.xkcd](https://github.com/timqian/chart.xkcd),
 but produces images instead of interactive browser widgets.
 
+Try it in the browser: **[playground](https://anarchisthoneybun.github.io/xkcd/)**
+(the library compiled to WebAssembly; edit a chart spec and watch it redraw).
+
 <table>
   <tr>
     <td><img src="assets/readme/bar.png" alt="Bar chart of Olympic medal metal value over the years" width="400"></td>

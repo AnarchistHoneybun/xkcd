@@ -745,14 +745,18 @@ y_label = "Hours"
 # grid = true
 # axis_arrows = true
 # stacked = true
-show_values = true
-colorful = true              # one color per bar (single series only)
+# show_values = true
+# colorful = true            # one color per bar (single series only)
 # fill = "hatch"             # none | solid | hatch | cross-hatch
 
 [[series]]
-name = "Hours"
+name = "Planned"
+values = [1.0, 0.5, 0.5, 6.0]
+# color = "#28a3dd"
+
+[[series]]
+name = "Actual"
 values = [3.5, 2.0, 1.5, 0.5]
-# color = "#dd4528"
 
 # [[hlines]]
 # at = 2
