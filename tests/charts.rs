@@ -2,7 +2,8 @@
 //! awkward inputs.
 
 use xkcd::{
-    BarChart, Chart, FillStyle, LegendPosition, LineChart, Marker, PieChart, PieLabels, Theme,
+    BarChart, Chart, FillStyle, LegendPosition, LineChart, Marker, PieChart, PieLabels, RadarChart,
+    Theme,
 };
 
 fn assert_valid(svg: &str) {
@@ -211,4 +212,85 @@ fn scatter() {
         .lines(false)
         .to_svg();
     assert_valid(&svg);
+}
+
+/// The legend box is the only element painted at 92% opacity.
+fn has_legend(svg: &str) -> bool {
+    svg.contains(r#"fill-opacity="0.920""#)
+}
+
+#[test]
+fn legend_toggle() {
+    let two = || {
+        LineChart::new()
+            .series("a", [1.0, 2.0])
+            .series("b", [2.0, 1.0])
+    };
+    assert!(has_legend(&two().to_svg()));
+    assert!(!has_legend(&two().show_legend(false).to_svg()));
+    let one = || LineChart::new().series("a", [1.0, 2.0]);
+    assert!(!has_legend(&one().to_svg()));
+    assert!(has_legend(&one().show_legend(true).to_svg()));
+    // An explicit position survives show_legend(true).
+    let svg = two()
+        .legend(LegendPosition::BottomLeft)
+        .show_legend(true)
+        .to_svg();
+    assert!(has_legend(&svg));
+
+    let bars = || {
+        BarChart::new()
+            .labels(["x", "y"])
+            .series("a", [1.0, 2.0])
+            .colorful(true)
+    };
+    assert!(!has_legend(&bars().to_svg()));
+    assert!(has_legend(&bars().show_legend(true).to_svg()));
+
+    let pie = || PieChart::new().slices([("a", 1.0), ("b", 2.0)]);
+    assert!(!has_legend(&pie().to_svg()));
+    assert!(has_legend(&pie().show_legend(true).to_svg()));
+    assert!(!has_legend(
+        &pie().labels(PieLabels::Legend).show_legend(false).to_svg()
+    ));
+
+    let radar = || {
+        RadarChart::new()
+            .labels(["a", "b", "c"])
+            .series("s", [1.0, 2.0, 3.0])
+    };
+    assert!(!has_legend(&radar().to_svg()));
+    assert!(has_legend(&radar().show_legend(true).to_svg()));
+}
+
+#[test]
+fn radar_variants() {
+    assert_valid(&RadarChart::new().to_svg());
+    // Fewer than three spokes: nothing to draw, but still valid.
+    assert_valid(
+        &RadarChart::new()
+            .labels(["a", "b"])
+            .series("s", [1.0, 2.0])
+            .to_svg(),
+    );
+    assert_valid(
+        &RadarChart::new()
+            .title("t")
+            .labels(["a", "b", "c", "d"])
+            .series("s", [1.0, -2.0, f64::NAN, 50.0])
+            .series("t", [3.0])
+            .max(10.0)
+            .ticks(0)
+            .markers(false)
+            .area_opacity(0.0)
+            .legend(LegendPosition::Right)
+            .to_svg(),
+    );
+    assert_valid(
+        &RadarChart::new()
+            .labels((0..12).map(|i| format!("spoke {i}")))
+            .series("s", (0..12).map(|i| i as f64))
+            .with_theme(Theme::dark())
+            .to_svg(),
+    );
 }

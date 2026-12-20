@@ -43,7 +43,8 @@ mod svg;
 mod theme;
 
 pub use chart::{
-    BarChart, Chart, LegendPosition, LineChart, Marker, PieChart, PieLabels, YLabelPosition,
+    BarChart, Chart, LegendPosition, LineChart, Marker, PieChart, PieLabels, RadarChart,
+    YLabelPosition,
 };
 pub use color::{Color, PALETTE};
 pub use error::Error;

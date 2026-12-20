@@ -170,7 +170,14 @@ impl BarChart {
 
     fn legend_items(&self, fill: FillStyle) -> Vec<LegendItem> {
         if self.colorful && self.series.len() == 1 {
-            return Vec::new();
+            // One entry per category, matching the per-bar colors.
+            return (0..self.n_categories())
+                .map(|c| LegendItem {
+                    label: self.labels.get(c).cloned().unwrap_or_default(),
+                    color: self.color_of(0, c),
+                    swatch: Swatch::Fill(fill),
+                })
+                .collect();
         }
         self.series
             .iter()
@@ -231,7 +238,7 @@ impl Chart for BarChart {
 
         let fill = self.fill.unwrap_or(self.theme.fill);
         let items = self.legend_items(fill);
-        let legend_pos = self.legend.or(if items.len() > 1 {
+        let legend_pos = self.legend.or(if self.series.len() > 1 {
             Some(LegendPosition::Auto)
         } else {
             None

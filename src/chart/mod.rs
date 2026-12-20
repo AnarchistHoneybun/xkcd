@@ -5,6 +5,7 @@ mod bar;
 mod legend;
 mod line;
 mod pie;
+mod radar;
 
 use std::path::Path;
 
@@ -13,6 +14,7 @@ pub use bar::BarChart;
 pub use legend::LegendPosition;
 pub use line::{LineChart, Marker};
 pub use pie::{PieChart, PieLabels};
+pub use radar::RadarChart;
 
 use crate::error::Error;
 use crate::theme::Theme;
@@ -169,6 +171,21 @@ macro_rules! axes_builders {
                 at: y,
                 label: label.into(),
             });
+            self
+        }
+
+        /// Turn the legend on or off. By default it appears only when there
+        /// is more than one series; `true` forces it on (in the emptiest
+        /// corner unless [`legend`](Self::legend) picked a spot), `false`
+        /// hides it.
+        pub fn show_legend(mut self, on: bool) -> Self {
+            self.legend = match (on, self.legend) {
+                (false, _) => Some($crate::chart::LegendPosition::Hidden),
+                (true, None | Some($crate::chart::LegendPosition::Hidden)) => {
+                    Some($crate::chart::LegendPosition::Auto)
+                }
+                (true, keep) => keep,
+            };
             self
         }
 

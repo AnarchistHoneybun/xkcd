@@ -146,6 +146,18 @@ impl PieChart {
         self
     }
 
+    /// Turn the legend on or off. Off by default unless labels are
+    /// [`PieLabels::Legend`]; `true` puts it on the right unless
+    /// [`legend`](Self::legend) picked a spot.
+    pub fn show_legend(mut self, on: bool) -> Self {
+        self.legend = match (on, self.legend) {
+            (false, _) => Some(LegendPosition::Hidden),
+            (true, None | Some(LegendPosition::Hidden)) => Some(LegendPosition::Right),
+            (true, keep) => keep,
+        };
+        self
+    }
+
     /// How slices are filled (defaults to the theme's fill style).
     pub fn fill(mut self, style: FillStyle) -> Self {
         self.fill = Some(style);
@@ -242,6 +254,8 @@ impl Chart for PieChart {
             })
             .collect();
         let legend_pos = match (self.legend, self.labels) {
+            // Corners of the whole chart area; Auto behaves like TopRight here.
+            (Some(LegendPosition::Auto), _) => Some(LegendPosition::TopRight),
             (Some(p), _) => Some(p),
             (None, PieLabels::Legend) => Some(LegendPosition::Right),
             _ => None,
@@ -272,8 +286,46 @@ impl Chart for PieChart {
             } else {
                 6.0
             };
-        let r = max_r_h.min(max_r_w).max(10.0);
         let c = area.center();
+
+        // Decide which labels fit inside their slice and lay out the rest
+        // outside. If an outside label would run off the canvas, shrink the
+        // pie and try again.
+        let layout_labels = |r: f64| {
+            let ri = r * self.inner;
+            let mut inside = Vec::new();
+            let mut outside = Vec::new();
+            if show_labels {
+                for p in &placed {
+                    let mid = (p.a0 + p.a1) / 2.0;
+                    let tw = th.measure(&p.text, size);
+                    let lr = if ri > 1.0 { (r + ri) / 2.0 } else { r * 0.62 };
+                    let chord = (p.a1 - p.a0).min(PI) * lr;
+                    let radial_room = if ri > 1.0 { r - ri } else { r * 0.8 };
+                    let fits = tw < chord * 0.85 && tw < radial_room * 1.6 && cap * 2.0 < chord;
+                    if self.labels == PieLabels::Auto && fits {
+                        inside.push((c + pt(mid.sin(), -mid.cos()) * lr, p.text.clone()));
+                    } else {
+                        outside.push((mid, p.text.clone()));
+                    }
+                }
+            }
+            let labels = layout_outside_labels(th, c, r, size, &outside, top, self.height - pad);
+            (inside, labels)
+        };
+        let mut r = max_r_h.min(max_r_w).max(10.0);
+        let (mut inside, mut outside) = layout_labels(r);
+        for _ in 0..12 {
+            let overflow = outside
+                .iter()
+                .map(|l| (area.left() - l.bbox.left()).max(l.bbox.right() - area.right()))
+                .fold(0.0, f64::max);
+            if overflow <= 0.0 || r <= 20.0 {
+                break;
+            }
+            r = (r - overflow.max(4.0)).max(20.0);
+            (inside, outside) = layout_labels(r);
+        }
         let ri = r * self.inner;
 
         // fills
@@ -297,28 +349,14 @@ impl Chart for PieChart {
         }
 
         // ---- labels
-        if show_labels {
-            let mut outside: Vec<(f64, &Placed)> = Vec::new();
-            for p in &placed {
-                let mid = (p.a0 + p.a1) / 2.0;
-                let tw = th.measure(&p.text, size);
-                let lr = if ri > 1.0 { (r + ri) / 2.0 } else { r * 0.62 };
-                let chord = (p.a1 - p.a0).min(PI) * lr;
-                let radial_room = if ri > 1.0 { r - ri } else { r * 0.8 };
-                let fits = tw < chord * 0.85 && tw < radial_room * 1.6 && cap * 2.0 < chord;
-                if self.labels == PieLabels::Auto && fits {
-                    let pos = c + pt(mid.sin(), -mid.cos()) * lr;
-                    let ts = canvas
-                        .text_style(size)
-                        .anchor(Anchor::Middle)
-                        .valign(VAlign::Middle);
-                    canvas.text(&p.text, pos, &ts);
-                } else {
-                    outside.push((mid, p));
-                }
-            }
-            draw_outside_labels(&mut canvas, c, r, size, &outside);
+        let ts = canvas
+            .text_style(size)
+            .anchor(Anchor::Middle)
+            .valign(VAlign::Middle);
+        for (pos, text) in &inside {
+            canvas.text(text, *pos, &ts);
         }
+        draw_outside_labels(&mut canvas, &outside);
 
         if let (Some(pos), Some(layout)) = (legend_pos, &legend_layout) {
             let (x, y) = match pos {
@@ -348,54 +386,174 @@ fn slice_polygon(c: Point, r: f64, ri: f64, a0: f64, a1: f64) -> Vec<Point> {
     poly
 }
 
-/// Outside labels with leader lines, nudged apart vertically per side so
-/// they don't overlap.
-fn draw_outside_labels(canvas: &mut Canvas, c: Point, r: f64, size: f64, items: &[(f64, &Placed)]) {
-    let cap = canvas.theme.font.cap_height(size);
-    let min_gap = cap * 1.7;
-    let sw = canvas.theme.stroke_width;
+/// A label placed outside the pie, with its leader line.
+#[derive(Debug, Clone)]
+struct OutsideLabel {
+    /// Leader line: from inside the slice, to an elbow, then a short tail.
+    leader: [Point; 3],
+    text_pos: Point,
+    anchor: Anchor,
+    size: f64,
+    text: String,
+    /// The text's bounding box.
+    bbox: Rect,
+}
+
+/// Lay out labels around a pie of radius `r` at `c`, keeping them inside
+/// `y_min..y_max`, apart from each other, and off the pie itself.
+///
+/// `items` are `(mid_angle, text)`. Labels go on the side of the pie their
+/// slice is on, stacked vertically in angle order. Each label is then
+/// pushed sideways until its whole text box clears the circle, so a label
+/// nudged up or down never ends up over the pie.
+fn layout_outside_labels(
+    theme: &Theme,
+    c: Point,
+    r: f64,
+    size: f64,
+    items: &[(f64, String)],
+    y_min: f64,
+    y_max: f64,
+) -> Vec<OutsideLabel> {
+    let mut out = Vec::new();
     for right_side in [true, false] {
-        let mut side: Vec<(f64, f64, &Placed)> = items
+        let mut side: Vec<(f64, f64, &str)> = items
             .iter()
             .filter(|(m, _)| (m.rem_euclid(TAU) < PI) == right_side)
-            .map(|(m, p)| (*m, c.y - (r + 18.0) * m.cos(), *p))
+            .map(|(m, t)| (*m, c.y - (r + 18.0) * m.cos(), t.as_str()))
             .collect();
-        side.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-        // push down to resolve overlaps, then pull back up if we ran off
+        if side.is_empty() {
+            continue;
+        }
+        side.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+        // Shrink the text if this side can't fit every label at full size.
+        let mut size = size;
+        let mut cap = theme.font.cap_height(size);
+        let avail = (y_max - y_min - cap).max(1.0);
+        let need = (side.len() - 1) as f64 * cap * 1.7;
+        if need > avail {
+            let k = (avail / need).max(0.45);
+            size *= k;
+            cap *= k;
+        }
+        let gap = cap * 1.7;
+        let (lo, hi) = (y_min + cap / 2.0, y_max - cap / 2.0);
+
+        // Downward pass resolves overlaps; upward pass pulls back from the bottom.
+        side[0].1 = side[0].1.max(lo);
         for i in 1..side.len() {
-            if side[i].1 - side[i - 1].1 < min_gap {
-                side[i].1 = side[i - 1].1 + min_gap;
+            side[i].1 = side[i].1.max(side[i - 1].1 + gap).max(lo);
+        }
+        let n = side.len();
+        if side[n - 1].1 > hi {
+            side[n - 1].1 = hi;
+            for i in (0..n - 1).rev() {
+                side[i].1 = side[i].1.min(side[i + 1].1 - gap);
             }
         }
-        let max_y = canvas.height - cap;
-        if let Some(last) = side.last() {
-            let overflow = last.1 - max_y;
-            if overflow > 0.0 {
-                for s in side.iter_mut() {
-                    s.1 -= overflow;
-                }
-            }
-        }
-        for (mid, ly, p) in side {
+
+        let sign = if right_side { 1.0 } else { -1.0 };
+        let ring = r + 12.0;
+        for (mid, ly, text) in side {
+            // Vertical distance from the centre to the nearest edge of the text box.
+            let (top, bot) = (ly - cap / 2.0 - 2.0, ly + cap / 2.0 + 2.0);
+            let dy = if top <= c.y && bot >= c.y {
+                0.0
+            } else {
+                (top - c.y).abs().min((bot - c.y).abs())
+            };
+            let clear = if dy < ring {
+                (ring * ring - dy * dy).sqrt()
+            } else {
+                0.0
+            };
+            let x_off = clear.max(ring * mid.sin().abs().max(0.35));
             let dir = pt(mid.sin(), -mid.cos());
             let from = c + dir * (r * 0.9);
-            let elbow_x =
-                c.x + (r + 14.0) * mid.sin().abs().max(0.35) * if right_side { 1.0 } else { -1.0 };
-            let elbow = pt(elbow_x, ly);
-            let end = pt(elbow_x + if right_side { 10.0 } else { -10.0 }, ly);
-            let st = Stroke::new(canvas.theme.ink, sw * 0.6).wobble(0.4);
-            canvas.polyline(&[from, elbow, end], &st);
-            let anchor = if right_side {
-                Anchor::Start
-            } else {
-                Anchor::End
-            };
-            let tx = end.x + if right_side { 5.0 } else { -5.0 };
-            let ts = canvas
-                .text_style(size)
-                .anchor(anchor)
-                .valign(VAlign::Middle);
-            canvas.text(&p.text, pt(tx, ly), &ts);
+            let elbow = pt(c.x + sign * x_off, ly);
+            let end = pt(elbow.x + sign * 10.0, ly);
+            let tx = end.x + sign * 5.0;
+            let w = theme.measure(text, size);
+            let x0 = if right_side { tx } else { tx - w };
+            out.push(OutsideLabel {
+                leader: [from, elbow, end],
+                text_pos: pt(tx, ly),
+                anchor: if right_side {
+                    Anchor::Start
+                } else {
+                    Anchor::End
+                },
+                size,
+                text: text.to_string(),
+                bbox: Rect::new(x0, ly - cap / 2.0, w, cap),
+            });
+        }
+    }
+    out
+}
+
+fn draw_outside_labels(canvas: &mut Canvas, labels: &[OutsideLabel]) {
+    let sw = canvas.theme.stroke_width;
+    let st = Stroke::new(canvas.theme.ink, sw * 0.6).wobble(0.4);
+    for l in labels {
+        canvas.polyline(&l.leader, &st);
+        let ts = canvas
+            .text_style(l.size)
+            .anchor(l.anchor)
+            .valign(VAlign::Middle);
+        canvas.text(&l.text, l.text_pos, &ts);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Distance from `c` to the nearest point of `r`.
+    fn dist_to_rect(c: Point, r: &Rect) -> f64 {
+        let dx = (r.left() - c.x).max(0.0).max(c.x - r.right());
+        let dy = (r.top() - c.y).max(0.0).max(c.y - r.bottom());
+        dx.hypot(dy)
+    }
+
+    fn check(n: usize) {
+        let theme = Theme::default();
+        let c = pt(300.0, 220.0);
+        let r = 130.0;
+        // Many thin slices bunched together near the top, like "browser tabs".
+        let items: Vec<(f64, String)> = (0..n)
+            .map(|i| {
+                let a = -0.9 + 1.6 * i as f64 / n as f64;
+                (a, format!("Label number {i}"))
+            })
+            .collect();
+        let labels = layout_outside_labels(&theme, c, r, 16.0, &items, 40.0, 400.0);
+        assert_eq!(labels.len(), n);
+        for l in &labels {
+            assert!(
+                dist_to_rect(c, &l.bbox) > r,
+                "{:?} overlaps the pie",
+                l.text
+            );
+            assert!(l.bbox.top() >= 40.0 - 1e-6 && l.bbox.bottom() <= 400.0 + 1e-6);
+        }
+        for (i, a) in labels.iter().enumerate() {
+            for b in &labels[i + 1..] {
+                assert!(
+                    a.bbox.overlap_area(&b.bbox) < 1e-6,
+                    "{:?} overlaps {:?}",
+                    a.text,
+                    b.text
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn outside_labels_clear_the_pie() {
+        for n in [1, 3, 8, 14, 30] {
+            check(n);
         }
     }
 }
