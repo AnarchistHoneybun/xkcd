@@ -6,7 +6,7 @@ but produces images instead of interactive browser widgets.
 
 <table>
   <tr>
-    <td><img src="assets/readme/bar.png" alt="Grouped bar chart" width="400"></td>
+    <td><img src="assets/readme/bar.png" alt="Bar chart of Olympic medal metal value over the years" width="400"></td>
     <td><img src="assets/readme/line.png" alt="Comic-style line chart in dark mode" width="400"></td>
   </tr>
   <tr>
@@ -18,14 +18,15 @@ but produces images instead of interactive browser widgets.
 ```rust
 use xkcd::{BarChart, Chart};
 
-BarChart::new()
-    .title("How I spend my workday")
-    .labels(["Meetings", "Email", "Coffee", "Actual work"])
-    .series("Hours", [3.5, 2.0, 1.5, 0.5])
-    .y_label("Hours")
-    .colorful(true)
-    .save("workday.png")?;
-# Ok::<(), xkcd::Error>(())
+fn main() -> Result<(), xkcd::Error> {
+    BarChart::new()
+        .title("How I spend my workday")
+        .labels(["Meetings", "Email", "Coffee", "Actual work"])
+        .series("Hours", [3.5, 2.0, 1.5, 0.5])
+        .y_label("Hours")
+        .colorful(true)
+        .save("workday.png")
+}
 ```
 
 ## Chart types
@@ -61,6 +62,52 @@ fill style, and how wobbly lines and text are.
 
 Output is deterministic. The wobble comes from a seeded generator, so the same
 chart always renders the same way; change it with `.seed(n)`.
+
+## Command line
+
+The `xkcd` binary draws charts without writing any Rust:
+
+```sh
+cargo install xkcd --features cli
+```
+
+For quick charts, pass the data inline or as a CSV file. With a CSV, the first
+column holds the labels (or x values) and each other column is a series named
+by its header:
+
+```sh
+xkcd bar --labels Mon,Tue,Wed --series Coffee=3,5,9 --title "Coffee" -o coffee.png
+xkcd line income.csv --theme classic --markers dot --note "3,70=IT'S FINE" -o income.svg
+xkcd pie --slice Work=8 --slice Sleep=6 --slice Internet=10 --donut 0.5 -o day.png
+xkcd radar stats.csv --max 10 --theme dark -o stats.png
+```
+
+For full control, describe the chart in a TOML (or JSON) spec. `xkcd init`
+prints a commented starter for each chart type:
+
+```sh
+xkcd init line > chart.toml     # edit it, then:
+xkcd render chart.toml -o chart.png --scale 2
+```
+
+```toml
+type = "bar"
+title = "How I spend my workday"
+theme = "classic"
+labels = ["Meetings", "Email", "Coffee", "Actual work"]
+show_values = true
+
+[[series]]
+name = "Hours"
+values = [3.5, 2.0, 1.5, 0.5]
+color = "#dd4528"
+```
+
+The output format comes from the file extension (`.svg` or `.png`). Without
+`-o`, SVG goes to stdout. Unknown keys in a spec are reported as errors, so
+typos don't fail silently. Run `xkcd <command> --help` for every option. From
+Rust, the same specs load through `xkcd::spec::ChartSpec` with the `spec`
+feature.
 
 ## How it works
 
@@ -102,7 +149,16 @@ Munroe's handwriting. It is licensed
 allow commercial use. For commercial work, supply another font:
 
 ```rust
-let mut theme = xkcd::Theme::default();
-theme.font = xkcd::Font::from_bytes(std::fs::read("MyHandwriting.ttf")?)?;
-# Ok::<(), Box<dyn std::error::Error>>(())
+use xkcd::{Chart, Font, PieChart, Theme};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut theme = Theme::default();
+    theme.font = Font::from_bytes(std::fs::read("MyHandwriting.ttf")?)?;
+
+    PieChart::new()
+        .with_theme(theme)
+        .slices([("Mine", 1.0), ("Theirs", 2.0)])
+        .save("chart.svg")?;
+    Ok(())
+}
 ```

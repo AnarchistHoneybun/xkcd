@@ -9,6 +9,11 @@ use crate::theme::FillStyle;
 /// Where a legend goes. The corner variants sit inside the plot area;
 /// `Right` puts the legend outside the plot, to its right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "spec",
+    derive(serde::Deserialize),
+    serde(rename_all = "kebab-case")
+)]
 pub enum LegendPosition {
     /// Pick the inside corner that covers the least data.
     Auto,

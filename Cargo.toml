@@ -12,8 +12,30 @@ exclude = ["/out"]
 default = ["png"]
 ## Rasterize charts to PNG via resvg.
 png = ["dep:resvg"]
+## Describe charts in TOML or JSON (`xkcd::spec`).
+spec = ["dep:serde", "dep:serde_json", "dep:toml"]
+## The `xkcd` command-line tool.
+cli = ["spec", "png", "dep:clap", "dep:csv"]
 
 [dependencies]
 rustybuzz = "0.20"
 resvg = { version = "0.51", default-features = false, optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+toml = { version = "1", optional = true }
+clap = { version = "4.6", features = ["derive"], optional = true }
+csv = { version = "1.4", optional = true }
+
+[[bin]]
+name = "xkcd"
+path = "src/bin/xkcd.rs"
+required-features = ["cli"]
+
+[[example]]
+name = "readme"
+required-features = ["png"]
+
+[[test]]
+name = "cli"
+required-features = ["cli"]
 

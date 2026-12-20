@@ -13,6 +13,11 @@ use super::{Chart, common_builders};
 
 /// How slices are labelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "spec",
+    derive(serde::Deserialize),
+    serde(rename_all = "kebab-case")
+)]
 pub enum PieLabels {
     /// Inside the slice if the label fits, otherwise outside with a
     /// leader line.
@@ -300,11 +305,10 @@ impl Chart for PieChart {
                     let mid = (p.a0 + p.a1) / 2.0;
                     let tw = th.measure(&p.text, size);
                     let lr = if ri > 1.0 { (r + ri) / 2.0 } else { r * 0.62 };
-                    let chord = (p.a1 - p.a0).min(PI) * lr;
-                    let radial_room = if ri > 1.0 { r - ri } else { r * 0.8 };
-                    let fits = tw < chord * 0.85 && tw < radial_room * 1.6 && cap * 2.0 < chord;
+                    let pos = c + pt(mid.sin(), -mid.cos()) * lr;
+                    let fits = text_fits_in_slice(pos, tw, cap, c, r, ri, p.a0, p.a1);
                     if self.labels == PieLabels::Auto && fits {
-                        inside.push((c + pt(mid.sin(), -mid.cos()) * lr, p.text.clone()));
+                        inside.push((pos, p.text.clone()));
                     } else {
                         outside.push((mid, p.text.clone()));
                     }
@@ -372,6 +376,51 @@ impl Chart for PieChart {
 
         canvas.finish()
     }
+}
+
+/// Whether a `w`×`h` text box centred at `pos` lies inside the slice
+/// (with a little margin): every corner and edge midpoint must be within
+/// the ring and within the slice's angles.
+#[allow(clippy::too_many_arguments)]
+fn text_fits_in_slice(
+    pos: Point,
+    w: f64,
+    h: f64,
+    c: Point,
+    r: f64,
+    ri: f64,
+    a0: f64,
+    a1: f64,
+) -> bool {
+    let (hw, hh) = (w / 2.0 + 3.0, h / 2.0 + 3.0);
+    let sweep = a1 - a0;
+    let margin = 4.0;
+    [
+        (-1.0, -1.0),
+        (0.0, -1.0),
+        (1.0, -1.0),
+        (1.0, 0.0),
+        (1.0, 1.0),
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (-1.0, 0.0),
+    ]
+    .iter()
+    .all(|&(sx, sy)| {
+        let q = pt(pos.x + sx * hw, pos.y + sy * hh) - c;
+        let d = q.len();
+        if d > r - margin || d < ri + margin {
+            return false;
+        }
+        if sweep >= TAU - 1e-9 {
+            return true;
+        }
+        // Angle clockwise from 12 o'clock, relative to the slice start.
+        let ang = (q.x.atan2(-q.y) - a0).rem_euclid(TAU);
+        // Keep away from the spokes too.
+        let to_edge = (ang.min(sweep - ang)) * d;
+        ang <= sweep && to_edge >= margin
+    })
 }
 
 fn slice_polygon(c: Point, r: f64, ri: f64, a0: f64, a1: f64) -> Vec<Point> {

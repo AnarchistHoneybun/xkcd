@@ -17,14 +17,13 @@ fn main() -> Result<(), xkcd::Error> {
 
     let bar = BarChart::new()
         .size(W, H)
-        .title("Things I said I'd do vs. did")
-        .labels(["Q1", "Q2", "Q3", "Q4"])
-        .series("Promised", [12.0, 15.0, 18.0, 22.0])
-        .series("Delivered", [9.0, 7.0, 6.0, 2.0])
-        .series("Excuses", [3.0, 8.0, 13.0, 21.0])
-        .x_label("Quarter")
-        .y_label("Things")
-        .grid(true)
+        .title("Olympic podium value over the years")
+        .labels(["1912", "1948", "1984", "2020"])
+        .series_colored("Silver", [9.0, 15.0, 83.0, 363.0], "#b4bcc8")
+        .series_colored("Gold", [417.0, 88.0, 255.0, 705.0], "#f3db52")
+        .series_colored("Bronze", [0.2, 0.3, 0.4, 2.6], "#dd4528")
+        .y_label("Metal value (2020 US$)")
+        .show_values(true)
         .legend(LegendPosition::TopLeft);
     save(&bar, "bar")?;
 
@@ -59,8 +58,6 @@ fn main() -> Result<(), xkcd::Error> {
         .vline(55.0, "The day I installed\na game on my phone");
     save(&line, "line")?;
 
-    // Meta Dunning-Kruger: the famous "Mount Stupid" curve isn't in the
-    // original 1999 paper, so learning about the effect knocks you off the peak.
     let dk = LineChart::new()
         .size(W, H)
         .with_theme(Theme::classic())
@@ -84,15 +81,19 @@ fn main() -> Result<(), xkcd::Error> {
         .y_ticks(0)
         .x_ticks(false)
         .y_range(0.0, 110.0)
-        .x_label("How much I actually know about it")
+        .x_label("Time since first finding out about it")
         .y_label("Confidence")
         .annotate("SAW THE CHART\nON TWITTER", (9.0, 94.0), (60.0, 10.0))
         .annotate(
-            "LEARNED THE ORIGINAL\nPAPER HAS NO SUCH CURVE",
+            "MISQUOTED IT\nIN A CONVERSATION",
             (30.0, 8.0),
             (45.0, -110.0),
         )
-        .annotate("DREW THE CHART\nANYWAY", (95.0, 53.0), (-40.0, -60.0));
+        .annotate(
+            "SAVED A PICTURE\nOF THE CHART FOR REFERENCE",
+            (95.0, 53.0),
+            (-40.0, -60.0),
+        );
     save(&dk, "dunning_kruger")?;
 
     let radar = RadarChart::new()

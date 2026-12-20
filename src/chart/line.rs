@@ -12,6 +12,11 @@ use super::{Chart, axes_builders, common_builders};
 
 /// Markers drawn at each data point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "spec",
+    derive(serde::Deserialize),
+    serde(rename_all = "kebab-case")
+)]
 pub enum Marker {
     #[default]
     None,

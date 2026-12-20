@@ -212,7 +212,7 @@ impl Chart for RadarChart {
             .fold(0.0f64, |a, &b| a.max(b));
         let want = self.ticks.max(1);
         let (max, step) = match self.max {
-            Some(m) => (m, m / want as f64),
+            Some(m) => (m, crate::scale::nice_step(m, want)),
             None => {
                 let (_, hi, step) = nice_domain(0.0, data_max, want);
                 (hi, step)

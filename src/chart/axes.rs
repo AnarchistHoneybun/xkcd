@@ -28,6 +28,11 @@ pub(crate) struct AxesConfig {
 
 /// Where the y-axis label goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(
+    feature = "spec",
+    derive(serde::Deserialize),
+    serde(rename_all = "kebab-case")
+)]
 pub enum YLabelPosition {
     /// Rotated 90°, running up the left side (the usual chart style).
     #[default]

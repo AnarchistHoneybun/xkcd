@@ -39,6 +39,8 @@ mod render;
 mod rng;
 mod scale;
 mod sketch;
+#[cfg(feature = "spec")]
+pub mod spec;
 mod svg;
 mod theme;
 
