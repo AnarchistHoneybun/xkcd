@@ -24,7 +24,8 @@
 //! Every chart accepts `title`, `width`, `height`, `theme`, `seed` and
 //! `legend`. Bar and line charts also take the axis options (`x_label`,
 //! `y_label`, `y_label_position`, `y_ticks`, `y_range`, `axis_arrows`,
-//! `grid`, `y_axis`, `x_ticks`, `vlines`, `hlines`). Unknown keys are
+//! `grid`, `y_axis`, `x_axis`, `x_ticks`, `y_tick_labels`, `x_tick_labels`,
+//! `y_label_arrow`, `vlines`, `hlines`). Unknown keys are
 //! errors, so typos don't go unnoticed. See `xkcd init <type>` for
 //! commented templates.
 
@@ -109,7 +110,13 @@ macro_rules! axes_spec_struct {
                 pub axis_arrows: Option<bool>,
                 pub grid: Option<bool>,
                 pub y_axis: Option<bool>,
+                pub x_axis: Option<bool>,
                 pub x_ticks: Option<bool>,
+                #[serde(default)]
+                pub y_tick_labels: Vec<TickSpec>,
+                #[serde(default)]
+                pub x_tick_labels: Vec<TickSpec>,
+                pub y_label_arrow: Option<bool>,
                 #[serde(default)]
                 pub vlines: Vec<RuleSpec>,
                 #[serde(default)]
@@ -223,6 +230,22 @@ pub struct RuleSpec {
     pub at: f64,
     #[serde(default)]
     pub label: String,
+}
+
+/// A hand-placed axis tick (`y_tick_labels` / `x_tick_labels`). Without a
+/// `label`, the value itself is shown.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TickSpec {
+    pub at: f64,
+    pub label: Option<String>,
+}
+
+impl TickSpec {
+    fn pair(&self) -> (f64, String) {
+        let text = self.label.clone().unwrap_or_else(|| self.at.to_string());
+        (self.at, text)
+    }
 }
 
 /// An xkcd-style note pointing at a data point.
@@ -519,6 +542,18 @@ macro_rules! apply_axes {
         if let Some(v) = $s.x_ticks {
             c = c.x_ticks(v);
         }
+        if let Some(v) = $s.x_axis {
+            c = c.x_axis(v);
+        }
+        if !$s.y_tick_labels.is_empty() {
+            c = c.y_tick_labels($s.y_tick_labels.iter().map(TickSpec::pair));
+        }
+        if !$s.x_tick_labels.is_empty() {
+            c = c.x_tick_labels($s.x_tick_labels.iter().map(TickSpec::pair));
+        }
+        if let Some(v) = $s.y_label_arrow {
+            c = c.y_label_arrow(v);
+        }
         for r in &$s.vlines {
             c = c.vline(r.at, r.label.clone());
         }
@@ -782,6 +817,11 @@ markers = "dot"              # none | dot | circle
 # smooth = false
 # lines = false              # scatter plot
 # include_zero = true
+# y_label_position = "side"  # rotated | side | top
+# y_label_arrow = true       # double arrow beside a side y label
+# x_axis = false             # hide the x axis line
+# y_tick_labels = [{ at = 0, label = "Broke" }, { at = 800, label = "Rich" }]
+# x_tick_labels = [{ at = 0 }, { at = 5, label = "Now" }]
 
 [[series]]
 name = "Plan"
@@ -909,6 +949,34 @@ mod tests {
         )
         .unwrap();
         radar.to_svg(None).unwrap();
+    }
+
+    #[test]
+    fn word_ticks_and_arrow() {
+        let svg = ChartSpec::parse(
+            r#"
+            type = "line"
+            y_label = "Farting\nin\npublic"
+            y_label_position = "side"
+            y_label_arrow = true
+            x_axis = false
+            y_tick_labels = [{ at = 97, label = "Not cool" }, { at = 3, label = "Funny" }]
+            x_tick_labels = [{ at = 0 }, { at = 45 }, { at = 90 }]
+            [[series]]
+            name = "f"
+            points = [[0, 3], [10, 97], [85, 97], [95, 3]]
+            "#,
+        )
+        .unwrap()
+        .to_svg(None)
+        .unwrap();
+        assert!(svg.starts_with("<svg"));
+        let err = ChartSpec::parse(
+            "type = \"line\"\ny_tick_labels = [{ at = 1, text = \"x\" }]\n[[series]]\nname=\"a\"\nvalues=[1]",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("text"), "{err}");
     }
 
     #[test]

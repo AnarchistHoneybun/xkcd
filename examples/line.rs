@@ -26,32 +26,31 @@ fn main() -> Result<(), xkcd::Error> {
     chart.save("out/line.svg")?;
     chart.save("out/line.png")?;
 
-    // The comic look: capitals, no tick labels, a side y label, and a
-    // dashed marker with a note.
+    // The comic look: capitals, words instead of numbers on the y axis, an
+    // upright y label with an arrow, and hand-picked x ticks.
     let comic = LineChart::new()
         .with_theme(xkcd::Theme::classic())
         .series_xy(
-            "sleep",
-            (0..=100).map(|i| {
-                let x = i as f64;
-                let wiggle = (x * 0.7).sin() * 1.5 + (x * 1.9).cos();
-                let y = if x < 55.0 {
-                    80.0 + x * 0.1
-                } else {
-                    85.5 - (x - 55.0).powf(1.35) * 0.9
-                };
-                (x, y + wiggle)
+            "farting",
+            // Flat, a steep climb in early childhood, flat for decades, then
+            // a steep drop once you're old enough not to care.
+            // Starts at 3 rather than 0 so it doesn't run into the y axis,
+            // and sits a little above the x axis.
+            (6..=194).map(|i| {
+                let x = i as f64 / 2.0;
+                let step = |t: f64| 1.0 / (1.0 + (-t / 0.9).exp());
+                (x, 6.0 + 91.0 * step(x - 8.0) * step(90.5 - x))
             }),
         )
         .color("#ff0000")
         .smooth(false)
-        .y_ticks(0)
-        .x_ticks(false)
-        .x_label("Time")
-        .y_label("Hours of\nsleep I\nget")
-        .y_label_position(YLabelPosition::Side)
         .y_range(0.0, 100.0)
-        .vline(55.0, "The day I installed\na game on my phone");
+        .y_tick_labels([(97.0, "Not cool"), (6.0, "Actually\npretty\nfunny")])
+        .y_label("Farting\nin\npublic")
+        .y_label_position(YLabelPosition::Side)
+        .y_label_arrow(true)
+        .x_tick_labels([(0.0, "0"), (45.0, "45"), (90.0, "90")])
+        .x_label("Age");
     comic.save("out/line_comic.png")?;
 
     let xy = LineChart::new()

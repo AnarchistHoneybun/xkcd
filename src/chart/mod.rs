@@ -153,6 +153,44 @@ macro_rules! axes_builders {
             self
         }
 
+        /// Show or hide the x axis line (and its tick marks on numeric
+        /// axes). Tick labels still follow [`x_ticks`](Self::x_ticks).
+        pub fn x_axis(mut self, on: bool) -> Self {
+            self.axes.x_axis = on;
+            self
+        }
+
+        /// Put y ticks at exactly these values, with your own text (use `\n`
+        /// to wrap). Replaces the automatic numeric ticks, so you can label
+        /// an axis with words: `[(0.0, "meh"), (10.0, "wow")]`.
+        pub fn y_tick_labels<I, S>(mut self, ticks: I) -> Self
+        where
+            I: IntoIterator<Item = (f64, S)>,
+            S: Into<String>,
+        {
+            self.axes.y_tick_labels = Some(ticks.into_iter().map(|(v, l)| (v, l.into())).collect());
+            self
+        }
+
+        /// Put x ticks at exactly these values, with your own text. For
+        /// categorical axes, the value is the category index.
+        pub fn x_tick_labels<I, S>(mut self, ticks: I) -> Self
+        where
+            I: IntoIterator<Item = (f64, S)>,
+            S: Into<String>,
+        {
+            self.axes.x_tick_labels = Some(ticks.into_iter().map(|(v, l)| (v, l.into())).collect());
+            self
+        }
+
+        /// Draw a double-headed arrow beside the y label, so the axis reads
+        /// as a scale between its two ends. Only applies with
+        /// [`YLabelPosition::Side`](crate::chart::YLabelPosition::Side).
+        pub fn y_label_arrow(mut self, on: bool) -> Self {
+            self.axes.y_label_arrow = on;
+            self
+        }
+
         /// A dashed vertical line at `x` with an optional note (pass `""`
         /// for none). For categorical axes, `x` is the category index.
         pub fn vline(mut self, x: f64, label: impl Into<String>) -> Self {

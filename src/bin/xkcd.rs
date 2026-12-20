@@ -9,7 +9,7 @@ use std::str::FromStr;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use xkcd::spec::{
     AnnotationSpec, BarSpec, ChartSpec, FillSpec, LegendSpec, LineSeriesSpec, LineSpec, PieSpec,
-    RadarSpec, RuleSpec, SeriesSpec, SliceSpec, ThemeSpec,
+    RadarSpec, RuleSpec, SeriesSpec, SliceSpec, ThemeSpec, TickSpec,
 };
 use xkcd::{LegendPosition, Marker, PieLabels, YLabelPosition};
 
@@ -81,8 +81,8 @@ struct OutArgs {
 
 #[derive(Args)]
 struct CommonArgs {
-    /// Chart title.
-    #[arg(short, long)]
+    /// Chart title (\n starts a new line).
+    #[arg(short, long, value_parser = parse_text)]
     title: Option<String>,
     /// default, classic (all caps), crisp (straight lines) or dark.
     #[arg(long)]
@@ -117,10 +117,10 @@ struct DataArgs {
 #[derive(Args)]
 struct AxesArgs {
     /// Label under the x axis.
-    #[arg(long)]
+    #[arg(long, value_parser = parse_text)]
     x_label: Option<String>,
-    /// Label beside the y axis.
-    #[arg(long)]
+    /// Label beside the y axis (\n starts a new line).
+    #[arg(long, value_parser = parse_text)]
     y_label: Option<String>,
     /// rotated, side or top.
     #[arg(long, value_parser = parse_ylabel_pos)]
@@ -143,6 +143,20 @@ struct AxesArgs {
     /// Hide the x tick labels.
     #[arg(long)]
     no_x_ticks: bool,
+    /// Hide the x axis line.
+    #[arg(long)]
+    no_x_axis: bool,
+    /// Y tick at a value, as Y or Y=LABEL (repeatable; replaces the
+    /// automatic ticks).
+    #[arg(long, value_parser = parse_tick, allow_hyphen_values = true)]
+    y_tick: Vec<TickSpec>,
+    /// X tick at a value, as X or X=LABEL (repeatable; replaces the
+    /// automatic ticks).
+    #[arg(long, value_parser = parse_tick, allow_hyphen_values = true)]
+    x_tick: Vec<TickSpec>,
+    /// Double arrow beside the y label (with --y-label-position side).
+    #[arg(long)]
+    y_label_arrow: bool,
     /// Dashed vertical line as X or X=LABEL (repeatable).
     #[arg(long, value_parser = parse_rule, allow_hyphen_values = true)]
     vline: Vec<RuleSpec>,
@@ -347,6 +361,22 @@ fn parse_rule(s: &str) -> std::result::Result<RuleSpec, String> {
     })
 }
 
+/// Free text: a literal `\n` starts a new line, as in labels elsewhere.
+fn parse_text(s: &str) -> std::result::Result<String, String> {
+    Ok(s.replace("\\n", "\n"))
+}
+
+fn parse_tick(s: &str) -> std::result::Result<TickSpec, String> {
+    let (at, label) = match s.split_once('=') {
+        Some((at, label)) => (at, Some(label.replace("\\n", "\n"))),
+        None => (s, None),
+    };
+    Ok(TickSpec {
+        at: number(at)?,
+        label,
+    })
+}
+
 fn parse_note(s: &str) -> std::result::Result<AnnotationSpec, String> {
     let (point, text) = s
         .split_once('=')
@@ -531,6 +561,10 @@ macro_rules! axes_spec {
             grid: a.grid.then_some(true),
             y_axis: a.no_y_axis.then_some(false),
             x_ticks: a.no_x_ticks.then_some(false),
+            x_axis: a.no_x_axis.then_some(false),
+            y_tick_labels: a.y_tick.clone(),
+            x_tick_labels: a.x_tick.clone(),
+            y_label_arrow: a.y_label_arrow.then_some(true),
             vlines: a.vline.clone(),
             hlines: a.hline.clone(),
             $($rest)*

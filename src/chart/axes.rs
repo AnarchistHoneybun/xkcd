@@ -23,6 +23,15 @@ pub(crate) struct AxesConfig {
     pub y_axis: bool,
     /// Show x tick labels.
     pub x_ticks: bool,
+    /// Draw the x axis line (and tick marks on numeric axes).
+    pub x_axis: bool,
+    /// Hand-placed y ticks, replacing the automatic ones.
+    pub y_tick_labels: Option<Vec<(f64, String)>>,
+    /// Hand-placed x ticks, replacing the automatic ones.
+    pub x_tick_labels: Option<Vec<(f64, String)>>,
+    /// Double-headed arrow beside a [`YLabelPosition::Side`] label, for
+    /// axes that read as a scale ("not cool" ↕ "pretty funny").
+    pub y_label_arrow: bool,
     pub rules: Vec<Rule>,
 }
 
@@ -64,6 +73,10 @@ impl Default for AxesConfig {
             y_label_pos: YLabelPosition::Rotated,
             y_axis: true,
             x_ticks: true,
+            x_axis: true,
+            y_tick_labels: None,
+            x_tick_labels: None,
+            y_label_arrow: false,
             rules: Vec::new(),
         }
     }
@@ -85,8 +98,10 @@ pub(crate) struct Frame {
     pub y: LinearScale,
     /// Pixel width of one category slot (categorical axes only).
     pub band: f64,
-    y_ticks: Vec<f64>,
-    y_step: f64,
+    y_ticks: Vec<(f64, String)>,
+    /// The side y label shares its column with the y tick labels (they sit
+    /// above and below it) instead of getting its own.
+    y_label_shared: bool,
     x_ticks: Vec<(f64, String)>,
     x_rotate: bool,
     legend: Option<(LegendPosition, LegendLayout)>,
@@ -94,6 +109,10 @@ pub(crate) struct Frame {
 
 const PAD: f64 = 14.0;
 const TICK_LEN: f64 = 6.0;
+/// Horizontal room taken by the arrow beside a side y label.
+const ARROW_W: f64 = 14.0;
+/// Free space kept between the arrow tips and the text around them.
+const ARROW_GAP: f64 = 8.0;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn layout(
@@ -117,23 +136,35 @@ pub(crate) fn layout(
         dlo = dlo.min(0.0);
         dhi = dhi.max(0.0);
     }
+    for (v, _) in cfg.y_tick_labels.iter().flatten() {
+        dlo = dlo.min(*v);
+        dhi = dhi.max(*v);
+    }
     let want = cfg.y_ticks.max(2);
     let (ylo, yhi, ystep) = match cfg.y_range {
         Some((lo, hi)) => (lo, hi, nice_step(hi - lo, want)),
         None => nice_domain(dlo, dhi, want),
     };
-    let y_ticks = if cfg.y_ticks == 0 {
+    let in_range = |v: f64| v >= ylo - 1e-9 && v <= yhi + 1e-9;
+    let y_ticks: Vec<(f64, String)> = if let Some(custom) = &cfg.y_tick_labels {
+        custom
+            .iter()
+            .filter(|(v, _)| in_range(*v))
+            .cloned()
+            .collect()
+    } else if cfg.y_ticks == 0 {
         Vec::new()
     } else {
         let first = (ylo / ystep - 1e-9).ceil() * ystep;
         ticks(first, yhi, ystep)
             .into_iter()
-            .filter(|v| *v >= ylo - 1e-9 && *v <= yhi + 1e-9)
+            .filter(|v| in_range(*v))
+            .map(|v| (v, format_tick(v, ystep)))
             .collect()
     };
     let ytick_w = y_ticks
         .iter()
-        .map(|v| th.measure(&format_tick(*v, ystep), th.tick_size))
+        .map(|(_, l)| th.block_size(l, th.tick_size).0)
         .fold(0.0, f64::max);
 
     // ---- legend
@@ -148,12 +179,28 @@ pub(crate) fn layout(
     if let Some(t) = title {
         top = PAD + th.block_size(t, th.title_size).1 + 24.0;
     }
-    let mut left = PAD + ytick_w + if ytick_w > 0.0 { TICK_LEN + 8.0 } else { 6.0 };
+    let tick_gap = if ytick_w > 0.0 { TICK_LEN + 8.0 } else { 6.0 };
+    let mut left = PAD + ytick_w + tick_gap;
+    let mut y_label_shared = false;
     if let Some(yl) = &cfg.y_label {
         let (bw, bh) = th.block_size(yl, th.label_size);
         match cfg.y_label_pos {
             YLabelPosition::Rotated => left += th.font.cap_height(th.label_size) + 16.0,
-            YLabelPosition::Side => left += bw + 16.0,
+            YLabelPosition::Side => {
+                let col = bw
+                    + if cfg.y_label_arrow {
+                        ARROW_W + 6.0
+                    } else {
+                        0.0
+                    };
+                y_label_shared =
+                    side_label_fits_between_ticks(canvas, cfg, &y_ticks, (ylo, yhi), bh, top);
+                if y_label_shared {
+                    left = PAD + ytick_w.max(col) + tick_gap;
+                } else {
+                    left += col + 16.0;
+                }
+            }
             YLabelPosition::Top => top += bh + 14.0,
         }
     }
@@ -191,7 +238,12 @@ pub(crate) fn layout(
         }
         XAxis::Numeric { lo, hi } => {
             let want = ((plot_w / 90.0) as usize).clamp(2, 10);
-            let (lo, hi, step) = nice_domain(*lo, *hi, want);
+            let (mut lo, mut hi) = (*lo, *hi);
+            for (v, _) in cfg.x_tick_labels.iter().flatten() {
+                lo = lo.min(*v);
+                hi = hi.max(*v);
+            }
+            let (lo, hi, step) = nice_domain(lo, hi, want);
             let sc = LinearScale::new((lo, hi), (left, left + plot_w));
             let t = ticks(lo, hi, step)
                 .into_iter()
@@ -200,7 +252,11 @@ pub(crate) fn layout(
             (sc, 0.0, t)
         }
     };
-    let x_ticks = if cfg.x_ticks { x_ticks } else { Vec::new() };
+    let x_ticks = match (&cfg.x_tick_labels, cfg.x_ticks) {
+        (_, false) => Vec::new(),
+        (Some(custom), true) => custom.clone(),
+        (None, true) => x_ticks,
+    };
     let x_rotate = matches!(x_axis, XAxis::Categories(_))
         && x_ticks
             .iter()
@@ -232,11 +288,52 @@ pub(crate) fn layout(
         y: LinearScale::new((ylo, yhi), (plot.bottom(), plot.top())),
         band,
         y_ticks,
-        y_step: ystep,
+        y_label_shared,
         x_ticks,
         x_rotate,
         legend,
     }
+}
+
+/// Whether a side y label (plus its arrow) can sit in the same column as
+/// hand-placed y tick labels, in the gap between the ticks above and below
+/// the middle of the axis.
+fn side_label_fits_between_ticks(
+    canvas: &Canvas,
+    cfg: &AxesConfig,
+    y_ticks: &[(f64, String)],
+    (ylo, yhi): (f64, f64),
+    label_h: f64,
+    top: f64,
+) -> bool {
+    let th = canvas.theme;
+    if cfg.y_tick_labels.is_none() || y_ticks.is_empty() || yhi <= ylo {
+        return false;
+    }
+    // Rough plot height: the exact value depends on the x tick layout,
+    // which depends on this decision, so leave some slack instead.
+    let mut bottom = PAD + th.font.cap_height(th.tick_size) * 2.0 + 12.0;
+    if let Some(xl) = &cfg.x_label {
+        bottom += th.block_size(xl, th.label_size).1 + 14.0;
+    }
+    let plot_h = canvas.height - top - bottom;
+    // Everything in px up from the bottom of the plot.
+    let mid = plot_h / 2.0;
+    let arrow = if cfg.y_label_arrow {
+        ARROW_GAP + 14.0
+    } else {
+        0.0
+    };
+    let (need_lo, need_hi) = (mid - label_h / 2.0 - arrow, mid + label_h / 2.0 + arrow);
+    y_ticks.iter().all(|(v, l)| {
+        let y = (v - ylo) / (yhi - ylo) * plot_h;
+        let half = th.block_size(l, th.tick_size).1 / 2.0;
+        if y < mid {
+            y + half + ARROW_GAP <= need_lo
+        } else {
+            y - half - ARROW_GAP >= need_hi
+        }
+    })
 }
 
 impl Frame {
@@ -272,8 +369,30 @@ impl Frame {
                     canvas.text(yl, pt(PAD, self.plot.center().y), &ts);
                 }
                 YLabelPosition::Side => {
+                    let (bw, bh) = th.block_size(yl, label_size);
+                    let cy = self.plot.center().y;
+                    let arrow_w = if cfg.y_label_arrow {
+                        ARROW_W + 6.0
+                    } else {
+                        0.0
+                    };
+                    // Shared column: hug the tick labels; own column: hug the edge.
+                    let x = if self.y_label_shared {
+                        let col_right = self.plot.left() - TICK_LEN - 6.0;
+                        (col_right - arrow_w - bw).max(PAD)
+                    } else {
+                        PAD
+                    };
                     let ts = ts.anchor(Anchor::Start).valign(VAlign::Middle);
-                    canvas.text(yl, pt(PAD, self.plot.center().y), &ts);
+                    canvas.text(yl, pt(x, cy), &ts);
+                    if cfg.y_label_arrow {
+                        let ax = x + bw + 6.0 + ARROW_W / 2.0;
+                        let (y0, y1) = self.y_arrow_span(canvas, bh);
+                        let st = Stroke::new(ink, sw * 0.8).wobble(0.6);
+                        canvas.line(pt(ax, y0), pt(ax, y1), &st);
+                        canvas.arrowhead(pt(ax, y0), pt(0.0, -1.0), 9.0, &st);
+                        canvas.arrowhead(pt(ax, y1), pt(0.0, 1.0), 9.0, &st);
+                    }
                 }
                 YLabelPosition::Top => {
                     let ts = ts.anchor(Anchor::Start).valign(VAlign::Bottom);
@@ -285,13 +404,36 @@ impl Frame {
         }
         if cfg.grid {
             let s = Stroke::new(ink.with_alpha(0.18), sw * 0.5).wobble(0.6);
-            for v in self.y_ticks.clone() {
+            for v in self.y_ticks.iter().map(|t| t.0).collect::<Vec<_>>() {
                 let y = self.y.map(v);
                 if (y - self.plot.bottom()).abs() > 1.0 {
                     canvas.line(pt(self.plot.left(), y), pt(self.plot.right(), y), &s);
                 }
             }
         }
+    }
+
+    /// Top and bottom of the arrow beside a side y label.
+    fn y_arrow_span(&self, canvas: &Canvas, label_h: f64) -> (f64, f64) {
+        let th = canvas.theme;
+        let p = self.plot;
+        let cy = p.center().y;
+        // At least long enough to stick out past the label.
+        let min_half = label_h / 2.0 + ARROW_GAP + 14.0;
+        let (mut y0, mut y1) = (p.top() + ARROW_GAP, p.bottom() - ARROW_GAP);
+        if self.y_label_shared {
+            // Stop short of the tick labels above and below.
+            for (v, l) in &self.y_ticks {
+                let y = self.y.map(*v);
+                let half = th.block_size(l, th.tick_size).1 / 2.0;
+                if y < cy {
+                    y0 = y0.max(y + half + ARROW_GAP);
+                } else {
+                    y1 = y1.min(y - half - ARROW_GAP);
+                }
+            }
+        }
+        (y0.min(cy - min_half), y1.max(cy + min_half))
     }
 
     /// Axis lines, ticks, and tick labels.
@@ -307,12 +449,16 @@ impl Frame {
         if cfg.y_axis {
             canvas.line(origin, y_end, &axis);
         }
-        canvas.line(origin, x_end, &axis);
+        if cfg.x_axis {
+            canvas.line(origin, x_end, &axis);
+        }
         if cfg.arrows {
             if cfg.y_axis {
                 canvas.arrowhead(y_end, pt(0.0, -1.0), 10.0, &axis);
             }
-            canvas.arrowhead(x_end, pt(1.0, 0.0), 10.0, &axis);
+            if cfg.x_axis {
+                canvas.arrowhead(x_end, pt(1.0, 0.0), 10.0, &axis);
+            }
         }
 
         // zero line if the domain spans zero
@@ -324,12 +470,11 @@ impl Frame {
 
         let tick = Stroke::new(ink, sw * 0.8).wobble(0.2);
         let ts = canvas.text_style(tick_size);
-        for v in self.y_ticks.clone() {
+        for (v, label) in self.y_ticks.clone() {
             let y = self.y.map(v);
             if cfg.y_axis {
                 canvas.line(pt(p.left() - TICK_LEN, y), pt(p.left(), y), &tick);
             }
-            let label = format_tick(v, self.y_step);
             canvas.text(
                 &label,
                 pt(p.left() - TICK_LEN - 6.0, y),
@@ -340,7 +485,7 @@ impl Frame {
         let numeric = self.band == 0.0;
         for (v, label) in self.x_ticks.clone() {
             let x = self.x.map(v);
-            if numeric {
+            if numeric && cfg.x_axis {
                 canvas.line(pt(x, p.bottom()), pt(x, p.bottom() + TICK_LEN), &tick);
             }
             let y = p.bottom() + if numeric { TICK_LEN + 6.0 } else { 9.0 };

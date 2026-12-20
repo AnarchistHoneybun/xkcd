@@ -11,7 +11,7 @@ Try it in the browser: **[playground](https://anarchisthoneybun.github.io/xkcd/)
 <table>
   <tr>
     <td><img src="assets/readme/bar.png" alt="Bar chart of Olympic medal metal value over the years" width="400"></td>
-    <td><img src="assets/readme/line.png" alt="Comic-style line chart in dark mode" width="400"></td>
+    <td><img src="assets/readme/line.png" alt="Dark-mode comic line chart: how not cool farting in public is, by age" width="400"></td>
   </tr>
   <tr>
     <td><img src="assets/readme/dunning_kruger.png" alt="Line chart of confidence in explaining the Dunning-Kruger effect" width="400"></td>
@@ -51,8 +51,11 @@ Every chart can turn its legend on or off with `.show_legend(bool)`, and pick
 a spot with `.legend(LegendPosition::...)`.
 
 Bar and line charts also support `vline`/`hline` reference lines with notes,
-grid lines, axis arrows, hiding the y axis or tick labels, and three y-label
-placements (rotated, upright at the side, or upright on top).
+grid lines, axis arrows, hiding either axis or the tick labels, ticks at
+hand-picked values with your own words (`.y_tick_labels([(0.0, "meh"),
+(10.0, "wow")])`), and three y-label placements (rotated, upright at the side,
+or upright on top). An upright side label can get a double-headed arrow
+(`.y_label_arrow(true)`) so the axis reads as a scale.
 
 ## Styling
 
